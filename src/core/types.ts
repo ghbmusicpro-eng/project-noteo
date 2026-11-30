@@ -1,0 +1,134 @@
+/** Core data model. Time is expressed in quarter-note beats; pitch as MIDI numbers. */
+
+export type Staff = 1 | 2; // 1 = right hand / treble, 2 = left hand / bass
+export type Mode = 'major' | 'minor';
+export type Lang = 'en' | 'fr' | 'es';
+
+export interface Note {
+  id: number;
+  midi: number;
+  /** start position in quarter-note beats from the beginning of the piece */
+  start: number;
+  /** duration in quarter-note beats */
+  dur: number;
+  staff: Staff;
+  voice: number;
+  /** zero-based measure index */
+  measure: number;
+  /** playback loudness 0..1 from dynamics (pp..ff) and accents */
+  vel?: number;
+  /** shortened playback for staccato marks */
+  stac?: boolean;
+  /** fraction of the written duration that sounds (staccatissimo .25, staccato .5, portato .75, legato/tenuto 1, fermata longer) */
+  len?: number;
+  /** ornaments for playback only (see core/ornaments.ts) */
+  trill?: boolean;
+  turn?: boolean;
+  upper?: number;
+  lower?: number;
+  grace?: number[];
+  inv?: boolean;
+  mord?: 1 | -1;
+  trem?: number;
+  arp?: boolean;
+  /** printed marks for the score view: accent, stac, stacc2 (staccatissimo), tenuto, marcato, fermata */
+  art?: string[];
+  spelling?: { step: string; alter: number; octave: number };
+  accidental?: 'sharp' | 'flat' | 'natural';
+  tieIds?: number[];
+  slurIds?: number[];
+  tuplet?: { actual: number; normal: number; id: string };
+  fingering?: number;
+  clef?: string;
+  ottava?: 8 | -8;
+}
+
+export interface Measure {
+  index: number;
+  /** printed measure number (may be "0" for pickups) */
+  number: string;
+  start: number;
+  length: number;
+  timeSig: [number, number];
+}
+
+export interface ScoreMark { beat: number; kind: 'dyn' | 'text' | 'wedge'; text?: string; end?: number; cres?: boolean }
+export interface KeyChange { beat: number; fifths: number; mode: Mode | 'dorian' | 'phrygian' | 'lydian' | 'mixolydian' | 'aeolian' | 'locrian'; confidence: number }
+export interface TimeChange { beat: number; signature: [number, number]; pickup?: boolean }
+export interface Rest { id: number; start: number; dur: number; staff: Staff; voice: number; measure: number }
+export interface ValidationIssue { code: 'duration' | 'accidental' | 'range' | 'tie' | 'structure'; message: string; measure?: number; noteId?: number; confidence: number }
+
+export interface Piece {
+  id: string;
+  title: string;
+  composer: string;
+  source: 'midi' | 'musicxml' | 'builtin';
+  notes: Note[];
+  measures: Measure[];
+  /** default tempo in quarter notes per minute */
+  bpm: number;
+  /** key signature as number of sharps (positive) or flats (negative) */
+  keyFifths: number;
+  mode: Mode;
+  timeSig: [number, number];
+  /** original MusicXML text, when available (used by the score view) */
+  musicXml?: string;
+  /** sustain-pedal ranges in quarter-note beats */
+  pedals?: { start: number; end: number }[];
+  /** printed directions for the score view (dynamics, hairpins, words such as rit. / dolce) */
+  marks?: ScoreMark[];
+  /** indices of measures whose written durations do not add up to the time signature (usually a recognition error) */
+  suspect?: number[];
+  /** tempo curve from rit./rall./accel./a tempo: speed multiplier at each beat (linear in between) */
+  tempoMap?: { beat: number; mult: number }[];
+  license?: string;
+  arranger?: string;
+  keyChanges?: KeyChange[];
+  timeChanges?: TimeChange[];
+  absoluteTempo?: { beat: number; bpm: number; words?: string }[];
+  rests?: Rest[];
+  repeats?: { jumps: { from: number; to: number; id: string }[] };
+  validation?: ValidationIssue[];
+  confidence?: number;
+  sourcePdf?: string;
+  corrections?: Record<number, Note[]>;
+  measureSources?: Record<number, { page: number; x: number; y: number; width: number; height: number }>;
+}
+
+export interface PlayedEvent {
+  midi: number;
+  /** milliseconds on any monotonic clock (same clock as the evaluator's t0) */
+  time: number;
+  velocity?: number;
+}
+
+export interface Chunk {
+  id: string;
+  startBeat: number;
+  endBeat: number;
+  firstMeasure: number;
+  lastMeasure: number;
+  label: string;
+}
+
+export const pieceDurationBeats = (p: Piece): number => {
+  const last = p.measures[p.measures.length - 1];
+  return last ? last.start + last.length : 0;
+};
+
+/** Turns ordered pedal events (down/up/change) into ranges. */
+export function pedalRanges(events: { beat: number; type: 'down' | 'up' | 'change' }[], endBeat: number): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  let open: number | null = null;
+  const seen = new Set<string>();
+  for (const e of [...events].sort((a, b) => a.beat - b.beat)) {
+    const key = e.type + ':' + e.beat.toFixed(3);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (e.type === 'down') { if (open === null) open = e.beat; }
+    else if (e.type === 'up') { if (open !== null) { if (e.beat > open) out.push({ start: open, end: e.beat }); open = null; } }
+    else { if (open !== null && e.beat > open) out.push({ start: open, end: e.beat }); open = e.beat; }
+  }
+  if (open !== null && endBeat > open) out.push({ start: open, end: endBeat });
+  return out;
+}

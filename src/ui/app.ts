@@ -1,0 +1,807 @@
+import { h, clear } from './dom';
+import { t, setLang, getLang, spokenKey } from '../i18n/strings';
+import { LIBRARY } from '../core/library';
+import { difficulty, difficultyLabel, keyName, scaleName, scaleNotes } from '../core/analysis';
+import { noteName } from '../core/analysis';
+import { parseMidi } from '../core/midi-import';
+import { parseMusicXml, parseMxl } from '../core/musicxml-import';
+import type { Piece, Lang } from '../core/types';
+import { RANKS, addXp, assistFor, computeRank, gateProgress, masterPiece, newProfile, placementProfile, rankProgress, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
+import { loadProfile, saveProfile, loadSettings, saveSettings, today, type Settings } from '../core/store';
+import { ScaleWarmup } from '../core/warmup';
+import { PianoView, type HandPress } from './keyboard';
+import { assignFingering, pieceFingering } from '../core/fingering';
+import { renderStaff, resultsMap, perRowFor, rowCountOf, type Layout } from './staff';
+import { PracticeSession } from './session';
+import { Inputs, bindComputerKeyboard } from '../io/inputs';
+import { makeWarp } from '../core/tempo';
+import { openFalling } from './falling';
+import { expandOrnaments } from '../core/ornaments';
+import { audio, outputDelay, click, playNote, playSequence, setMetroSound, stopSequence } from '../io/audio';
+import { sampler, type InstrumentInfo } from '../io/sampler';
+import { say, sayClips, setVoiceEnabled, stopSpeaking } from '../io/coach';
+import type { ChunkSize } from '../core/chunker';
+import type { EvalReport } from '../core/evaluator';
+
+const IMPORTS_KEY = 'noteo.imports.v1';
+const loadImports = (): Piece[] => { try { return JSON.parse(localStorage.getItem(IMPORTS_KEY) || '[]'); } catch { return []; } };
+const saveImports = (p: Piece[]) => { try { localStorage.setItem(IMPORTS_KEY, JSON.stringify(p.map((x) => ({ ...x, musicXml: undefined })))); } catch { /* quota */ } };
+
+export class App {
+  profile: Profile = loadProfile();
+  settings: Settings = loadSettings();
+  imports: Piece[] = loadImports();
+  inputs = new Inputs();
+  root: HTMLElement;
+  private cleanup: (() => void)[] = [];
+  private midiName: string | null = null;
+  private midiDevices: { id: string; name: string }[] = [];
+  private toastEl: HTMLElement;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.toastEl = h('div', { class: 'toast' });
+    document.body.append(this.toastEl);
+    setLang(this.profile.lang);
+    setVoiceEnabled(this.settings.voice);
+    this.inputs.micSensitivity = this.settings.micSensitivity;
+    this.inputs.micDeviceId = this.settings.micDeviceId ?? '';
+    this.inputs.onStatus = (s) => { this.midiName = s.midiName; this.midiDevices = s.devices; this.updateStatus(); };
+    bindComputerKeyboard(this.inputs);
+    this.inputs.startSafety();
+    // live microphone meter next to the status text: shows what the mic hears and whether it passes the gate
+    window.setInterval(() => {
+      const NM = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+      const nm = (m: number) => NM[m % 12] + (Math.floor(m / 12) - 1);
+      const le = this.inputs.lastEmit, recent = performance.now() - le.t < 4000;
+      const last = recent ? `   last: ${nm(le.midi)} (midi ${le.midi}, ${le.src})` : '';
+      if (this.settings.input !== 'mic') { if (recent) this.statusEl.textContent = 'MIDI' + last; return; }
+      if (this.inputs.micError) { this.statusEl.textContent = 'Micro: ' + this.inputs.micError; return; }
+      const lv = this.inputs.level, g = Math.max(1e-6, this.inputs.gate);
+      const n = Math.max(0, Math.min(10, Math.round((lv / (g * 3)) * 10)));
+      const d = this.inputs.diag, hear = lv >= g && d.freq > 0 ? `  hears ${nm(Math.round(69 + 12 * Math.log2(d.freq / 440)))} ${Math.round(d.freq)}Hz p${d.prob.toFixed(2)}` : '';
+      this.statusEl.textContent = (this.midiName ? '⚠ clavier MIDI détecté: choisis MIDI dans Réglages pour des notes exactes — ' : '') + t('status.mic') + (this.inputs.micLabel ? ' [' + this.inputs.micLabel.slice(0, 22) + ']' : '') + '  ' + '▮'.repeat(n) + '▯'.repeat(10 - n) + hear + last;
+    }, 120);
+    // In mic mode the real piano is already sounding: never play our own sound for notes heard through the microphone.
+    this.inputs.on((m, _t, vel) => { if (this.inputs.lastSilent) return; if (sampler.ready) sampler.noteOn(m, vel); else playNote(m, 0, 0.6, vel); });
+    this.inputs.onOff((m) => sampler.noteOff(m));
+    this.inputs.onPedal((d) => sampler.pedal(d));
+    this.applyMode();
+    setMetroSound(this.settings.metroSound);
+    void this.applyInstrument(this.settings.instrument, false);
+    void this.inputs.setKind(this.settings.input, this.settings.midiDeviceId);
+    this.settings.onboarded ? this.home() : this.onboarding();
+  }
+
+  // ---------------------------------------------------------------- instruments
+  async applyInstrument(id: string, announce = true) {
+    this.settings.instrument = id as Settings['instrument'];
+    this.save();
+    try {
+      await sampler.load(id, (d, n) => { if (announce && (d === n || d % 20 === 0)) this.toast(`${t('set.loading')} ${Math.round((d / n) * 100)}%`, 'info', 1200); });
+      if (announce) this.toast('✓ ' + (sampler.current?.name ?? id), 'good');
+    } catch (e) {
+      this.toast(t('lib.error', { msg: (e as Error).message }), 'bad', 5000);
+    }
+  }
+
+  metroPills(): HTMLElement {
+    const kinds = ['click', 'cowbell', 'pulse'] as const;
+    const row = h('div', { class: 'row' }, ...kinds.map((k) => h('button', { class: 'pill small' + (this.settings.metroSound === k ? ' on' : ''), onclick: () => {
+      this.settings.metroSound = k; setMetroSound(k); this.save(); click(0, true, k);
+      row.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', kinds[i] === k));
+    } }, t('metro.' + k))));
+    return row;
+  }
+
+  applyMode() { document.documentElement.classList.toggle('kid', this.settings.mode === 'kid'); }
+
+  instrumentPills(insts: InstrumentInfo[], onDone: () => void): HTMLElement {
+    const label = (id: string) => t('inst.' + id);
+    return h('div', { class: 'row' }, ...insts.map((i) => h('button', { class: 'pill' + (this.settings.instrument === i.id ? ' on' : ''), onclick: async () => { await this.applyInstrument(i.id); onDone(); } }, label(i.id))));
+  }
+
+  // ---------------------------------------------------------------- helpers
+  toast(msg: string, kind: 'info' | 'good' | 'bad' = 'info', ms = 3200) {
+    this.toastEl.textContent = msg;
+    this.toastEl.className = `toast show ${kind}`;
+    setTimeout(() => this.toastEl.classList.remove('show'), ms);
+  }
+  save() { saveProfile(this.profile); saveSettings(this.settings); }
+  private leave() { this.cleanup.forEach((f) => f()); this.cleanup = []; stopSpeaking(); }
+  private statusEl = h('span', { class: 'status' });
+  updateStatus() {
+    const k = this.settings.input;
+    this.statusEl.textContent = k === 'midi' ? (this.midiName ? t('status.midi', { name: this.midiName }) : t('status.nomidi')) : k === 'mic' ? t('status.mic') : t('status.kbd');
+    this.statusEl.className = 'status ' + (k === 'midi' && !this.midiName ? 'warn' : 'ok');
+  }
+  private shell(active: string, body: HTMLElement) {
+    this.leave();
+    clear(this.root);
+    const rp = rankProgress(this.profile);
+    const nav = h('header', { class: 'top' },
+      h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './logo.svg', alt: '' }), 'Noteo'),
+      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
+        h('button', { class: 'tab' + (active === id ? ' on' : ''), onclick: fn as () => void }, t(k as string)))),
+      h('div', { class: 'langs' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'lg' + (getLang() === l ? ' on' : ''), title: { en: 'English', fr: 'Français', es: 'Español' }[l], onclick: () => { if (getLang() === l) return; this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.view?.(); } }, l.toUpperCase()))),
+      h('button', { class: 'modebtn' + (this.settings.mode === 'kid' ? ' kid' : ''), title: t('set.mode'), onclick: () => { this.settings.mode = this.settings.mode === 'kid' ? 'adult' : 'kid'; if (this.settings.mode === 'kid') this.settings.showNames = true; this.save(); this.applyMode(); this.view?.(); } }, t('set.mode.' + this.settings.mode)),
+      h('div', { class: 'chip rank', title: `${this.profile.xp} XP` }, `${t('rank.' + rp.rank.id)} ${['I', 'II', 'III'][rp.tier - 1]}`),
+      this.statusEl);
+    this.updateStatus();
+    this.root.append(nav, h('main', {}, body));
+  }
+  instCatalog: InstrumentInfo[] = [];
+  private view: (() => void) | null = null;
+  private rankName = (r: RankDef) => t('rank.' + r.id);
+
+  private award(xp: number) {
+    const r = addXp(this.profile, xp);
+    this.profile = r.profile;
+    if (r.rankUp) { this.toast(t('rank.up', { rank: this.rankName(r.rankUp) }), 'good', 5000); void sayClips(['rankup_' + r.rankUp.id], t('rank.up', { rank: this.rankName(r.rankUp) })); }
+    this.save();
+  }
+
+  // ---------------------------------------------------------------- onboarding
+  onboarding() {
+    this.leave();
+    clear(this.root);
+    let name = this.profile.name === 'Player' ? '' : this.profile.name;
+    let lang: Lang = this.profile.lang;
+    let level: 'new' | 'some' | 'intermediate' | 'advanced' = 'new';
+    let input = this.settings.input;
+    let mode: 'adult' | 'kid' = this.settings.mode;
+    const draw = () => {
+      setLang(lang);
+      clear(this.root);
+      const card = h('div', { class: 'onboard' },
+        h('img', { class: 'logoimg', src: './logo.svg', alt: '', style: 'width:84px;height:84px;border-radius:22px' }), h('h1', {}, t('ob.title')), h('p', { class: 'dim' }, t('tagline')),
+        h('label', {}, t('ob.lang')),
+        h('div', { class: 'row' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'pill' + (lang === l ? ' on' : ''), onclick: () => { lang = l; draw(); } }, { en: 'English', fr: 'Français', es: 'Español' }[l]))),
+        h('label', {}, t('ob.name')),
+        h('input', { type: 'text', value: name, maxlength: 24, oninput: (e: Event) => { name = (e.target as HTMLInputElement).value; } }),
+        h('label', {}, t('ob.level')),
+        h('div', { class: 'grid2' }, ...(['new', 'some', 'intermediate', 'advanced'] as const).map((k) =>
+          h('button', { class: 'choice' + (level === k ? ' on' : ''), onclick: () => { level = k; draw(); } }, h('b', {}, t('ob.' + k)), h('span', {}, t('ob.' + k + '.d'))))),
+        h('label', {}, t('set.mode')),
+        h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (mode === k ? ' on' : ''), onclick: () => { mode = k; draw(); } }, t('set.mode.' + k)))),
+        h('label', {}, t('ob.input')),
+        h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (input === k ? ' on' : ''), onclick: () => { input = k; draw(); } }, t('in.' + k)))),
+        h('button', { class: 'primary big', onclick: () => {
+          this.profile = placementProfile(level, { ...newProfile(), name: name.trim() || 'Player', lang });
+          this.settings = { ...this.settings, input, mode, showNames: mode === 'kid' ? true : this.settings.showNames, onboarded: true };
+          this.applyMode();
+          this.save();
+          void this.inputs.setKind(input, this.settings.midiDeviceId);
+          this.home();
+        } }, t('ob.start')));
+      this.root.append(card);
+    };
+    draw();
+  }
+
+  // ---------------------------------------------------------------- home
+  home() {
+    this.view = () => this.home();
+    this.profile = touchStreak(this.profile, today()); this.save();
+    const rp = rankProgress(this.profile);
+    const assist = assistFor(rp.rank.id);
+    const all = [...LIBRARY, ...this.imports].map((p) => ({ p, d: difficulty(p) }));
+    const target = rp.rank.index * 1.3 + 1.2;
+    const sugg = [...all].sort((a, b) => Math.abs(a.d - target) - Math.abs(b.d - target)).slice(0, 3);
+    const nextTxt = rp.next
+      ? (rp.blockedByGate ? t('home.gate', { rank: this.rankName(rp.next), need: this.gateText(rp.next) }) : t('home.next', { xp: rp.xpToNext, rank: this.rankName(rp.next) }))
+      : '★';
+    const mastered = Object.entries(this.profile.mastered);
+    const body = h('div', { class: 'page' },
+      h('section', { class: 'hero card' },
+        h('div', {},
+          h('h2', {}, t('home.hello', { name: this.profile.name })),
+          h('p', { class: 'dim' }, t('home.continue')),
+          h('div', { class: 'row' }, h('span', { class: 'chip' }, `🔥 ${t('home.streak', { n: this.profile.streak })}`), h('span', { class: 'chip' }, t('home.xp', { xp: this.profile.xp })))),
+        h('div', { class: 'rankcard' },
+          h('div', { class: 'rankname' }, `${this.rankName(rp.rank)} ${['I', 'II', 'III'][rp.tier - 1]}`),
+          h('div', { class: 'bar' }, h('i', { style: { width: Math.round(rp.fraction * 100) + '%' } })),
+          h('small', {}, nextTxt))),
+      h('h3', {}, t('home.suggest')),
+      h('div', { class: 'cards' }, ...sugg.map(({ p, d }) => this.pieceCard(p, d))),
+      h('h3', {}, t('home.recent')),
+      mastered.length ? h('div', { class: 'cards' }, ...mastered.map(([id, m]) => h('div', { class: 'card mini' }, h('b', {}, m.title), h('small', {}, `★ ${Math.round(m.accuracy * 100)}% · ${m.difficulty.toFixed(1)}`)))) : h('p', { class: 'dim' }, t('home.none')));
+    void assist;
+    this.shell('home', body);
+  }
+
+  private gateText(r: RankDef): string {
+    if (!r.gate) return '';
+    const gp = gateProgress(r.gate, this.profile);
+    let s = t('rank.req', { n: r.gate.pieces, d: r.gate.minDifficulty }) + ` (${t('rank.have', { a: gp.have, b: gp.need })})`;
+    if (r.gate.extra) s += ' ' + t('rank.req2', { n: r.gate.extra.pieces, d: r.gate.extra.minDifficulty }) + ` (${t('rank.have', { a: gp.extraHave ?? 0, b: gp.extraNeed ?? 0 })})`;
+    return s;
+  }
+
+  private pieceCard(p: Piece, d = difficulty(p)) {
+    const done = this.profile.mastered[p.id];
+    return h('div', { class: 'card piece' },
+      h('div', { class: 'ptitle' }, p.title, done ? h('span', { class: 'star' }, '★') : null),
+      h('small', {}, p.composer || '—'),
+      h('div', { class: 'row' },
+        h('span', { class: 'chip' }, `${t('diff.' + difficultyLabel(d))} · ${d.toFixed(1)}`),
+        h('span', { class: 'chip' }, keyName(p.keyFifths, p.mode)),
+        h('span', { class: 'chip' }, t('intro.bars', { n: p.measures.length }))),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => this.intro(p) }, t('lib.play')),
+        h('button', { class: 'ghost', onclick: () => openFalling(p, this.inputs, { back: t('common.close'), start: t('fall.start'), both: t('fall.both'), right: t('fall.right'), left: t('fall.left'), again: t('fall.again'), done: t('fall.done'), wait: t('fall.wait') }) }, '▼ ' + t('fall.btn'))));
+  }
+
+  // ---------------------------------------------------------------- library
+  library() {
+    this.view = () => this.library();
+    const err = h('p', { class: 'err' });
+    const file = h('input', { type: 'file', accept: '.mid,.midi,.xml,.musicxml,.mxl,.pdf', style: { display: 'none' }, onchange: async (e: Event) => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (!f) return;
+      err.textContent = '';
+      try { const bytes = new Uint8Array(await f.arrayBuffer()); if (/\.pdf$/i.test(f.name)) await this.importPdf(f.name, bytes); else this.importFile(f.name, bytes); } catch (ex) { err.textContent = t('lib.error', { msg: (ex as Error).message }); }
+    } });
+    const body = h('div', { class: 'page' },
+      h('div', { class: 'row between' }, h('h2', {}, t('lib.title')), h('button', { class: 'primary', onclick: () => file.click() }, '＋ ' + t('lib.import'))),
+      file, h('p', { class: 'dim' }, t('lib.import.hint')), err,
+      h('h3', {}, t('lib.mine')),
+      this.imports.length ? h('div', { class: 'cards' }, ...this.imports.map((p) => h('div', {}, this.pieceCard(p), h('button', { class: 'ghost', onclick: () => { this.imports = this.imports.filter((x) => x.id !== p.id); saveImports(this.imports); this.library(); } }, t('lib.remove'))))) : h('p', { class: 'dim' }, t('lib.empty')),
+      h('h3', {}, t('lib.builtin')),
+      h('div', { class: 'cards' }, ...LIBRARY.map((p) => this.pieceCard(p))));
+    this.shell('library', body);
+  }
+
+  /** PDF score -> playable piece through Audiveris (desktop app); falls back to just showing the PDF. */
+  async importPdf(name: string, data: Uint8Array) {
+    const base = name.replace(/\.[^.]+$/, '');
+    const omr = (window as unknown as { noteoDesktop?: { omr?: (b: Uint8Array) => Promise<{ name: string; data: Uint8Array }> } }).noteoDesktop?.omr;
+    if (!omr) { this.openPdf(base, data); return; }
+    this.toast('🎼 ' + t('lib.omr', { name: base }), 'info', 600000);
+    try {
+      const r = await omr(data);
+      this.toast('✓ ' + base, 'good', 2500);
+      this.importFile(base + '.' + (r.name.split('.').pop() ?? 'mxl'), new Uint8Array(r.data));
+      const bad = this.imports[0]?.suspect;
+      if (bad?.length) this.toast(t('lib.omrbad', { n: bad.length, list: bad.slice(0, 8).map((x) => x + 1).join(', ') }), 'bad', 12000);
+    } catch (e) {
+      // no silent fallback: say what went wrong (the PDF is not opened as a plain document)
+      this.toast(t('lib.omrfail', { msg: String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') }), 'bad', 15000);
+    }
+  }
+
+  /** Built-in PDF reader: the document is shown full screen in Chromium's own viewer (zoom, search, page thumbnails, print). */
+  openPdf(title: string, data: Uint8Array) {
+    const url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/pdf' }));
+    const shut = () => { URL.revokeObjectURL(url); box.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') shut(); };
+    const box = h('div', { class: 'pdfreader' },
+      h('div', { class: 'pdfbar' }, h('b', {}, '📄 ' + title), h('button', { class: 'primary', onclick: shut }, '✕ ' + t('common.close'))),
+      h('iframe', { src: url, title }));
+    document.body.append(box);
+    document.addEventListener('keydown', onKey);
+  }
+
+  importFile(name: string, data: Uint8Array) {
+    const base = name.replace(/\.[^.]+$/, '');
+    const ext = name.split('.').pop()!.toLowerCase();
+    let piece: Piece;
+    if (ext === 'pdf') { this.openPdf(base, data); return; }
+    if (ext === 'mid' || ext === 'midi') piece = parseMidi(data, { title: base });
+    else if (ext === 'mxl') piece = parseMxl(data, { title: base });
+    else piece = parseMusicXml(new TextDecoder().decode(data), { title: base });
+    piece = { ...piece, id: 'imp-' + Date.now().toString(36), title: piece.title && piece.title !== 'Untitled' ? piece.title : base, musicXml: undefined };
+    this.imports = [piece, ...this.imports];
+    saveImports(this.imports);
+    this.library();
+    this.toast(`✓ ${piece.title}`, 'good');
+  }
+
+  // ---------------------------------------------------------------- piece intro
+  intro(p: Piece) {
+    this.view = () => this.intro(p);
+    const d = difficulty(p);
+    const acc = p.keyFifths === 0 ? t('intro.none') : p.keyFifths > 0 ? t('intro.sharps', { n: p.keyFifths }) : t('intro.flats', { n: -p.keyFifths });
+    const key = keyName(p.keyFifths, p.mode);
+    const speech = t(p.composer ? 'intro.say' : 'intro.say.anon', { title: p.title, composer: p.composer, key: spokenKey(key), num: p.timeSig[0], den: p.timeSig[1], bpm: p.bpm, acc });
+    const row = (k: string, v: string) => h('div', { class: 'kv' }, h('span', {}, t(k)), h('b', {}, v));
+    const body = h('div', { class: 'page narrow' },
+      h('button', { class: 'ghost', onclick: () => this.library() }, '← ' + t('common.back')),
+      h('div', { class: 'card' },
+        h('h2', {}, p.title), h('p', { class: 'dim' }, p.composer || ''),
+        row('intro.key', key), row('intro.time', `${p.timeSig[0]}/${p.timeSig[1]}`), row('intro.tempo', `${p.bpm} BPM`), row('intro.acc', acc), row('intro.diff', `${t('diff.' + difficultyLabel(d))} (${d.toFixed(1)})`),
+        h('div', { class: 'row' },
+          h('button', { class: 'primary', onclick: () => this.warmup(p) }, t('intro.warm')),
+          h('button', { class: 'ghost', onclick: () => this.practice(p) }, t('intro.skip')),
+          h('button', { class: 'ghost', onclick: () => void sayClips(['intro'], speech) }, '🔊 ' + t('intro.listen')))));
+    this.shell('library', body);
+    setTimeout(() => void sayClips(['intro'], speech), 250);
+  }
+
+  // ---------------------------------------------------------------- warm-up
+  warmup(p: Piece) {
+    this.view = () => this.warmup(p);
+    const scale = scaleNotes(p.keyFifths, p.mode);
+    const sname = scaleName(p.keyFifths, p.mode);
+    const w = new ScaleWarmup(scale, 3);
+    const msg = h('p', { class: 'msg' });
+    const att = h('div', { class: 'chip' });
+    const dots = h('div', { class: 'dots' }, ...scale.map(() => h('i', {})));
+    const holder = h('div', {});
+    const body = h('div', { class: 'page narrow' }, h('h2', {}, t('warm.title', { scale: sname })), msg, att, dots, holder,
+      h('button', { class: 'ghost', onclick: () => { stopSpeaking(); this.practice(p); } }, t('warm.skip')));
+    this.shell('library', body);
+    const piano = new PianoView(holder, 21, 108, (m) => this.inputs.emit(m), 88, (m) => this.inputs.release(m));
+    piano.setHandsEnabled(this.settings.showHands);
+    const wfing = assignFingering(scale.map((m, i) => ({ id: i, midi: m, start: i })), 'R');
+    const wHand = (i: number, pressed: boolean) => piano.setHand('R', [{ midi: scale[i], finger: wfing.get(i) ?? 3 }], pressed);
+    const first = noteName(scale[0] % 12, p.keyFifths);
+    const setDots = (n: number) => [...dots.children].forEach((d, i) => d.className = i < n ? 'on' : '');
+    const prompt = () => { msg.textContent = t('warm.prompt', { scale: sname, note: first, n: 3 }); att.textContent = t('warm.attempt', { a: w.attempt, n: 3 }); piano.clear(); setDots(0); wHand(0, false); };
+    prompt();
+    void sayClips(['warm_prompt'], t('warm.prompt', { scale: sname, note: first, n: 3 }));
+    const names = (m: number) => noteName(m % 12, p.keyFifths);
+    const demo = async () => {
+      msg.textContent = t('warm.demo'); void sayClips(['warm_demo'], t('warm.demo'));
+      for (let i = 0; i < scale.length; i++) {
+        await new Promise((r) => setTimeout(r, 520));
+        if (!document.body.contains(holder)) return;
+        piano.clear(); piano.mark([scale[i]], 'demo'); setDots(i + 1); playNote(scale[i], 0, 0.5); wHand(i, true);
+      }
+      await new Promise((r) => setTimeout(r, 600));
+      piano.clear(); setDots(0); wHand(0, false); w.demoFinished();
+      msg.textContent = t('warm.replay'); att.textContent = ''; void sayClips(['warm_replay'], t('warm.replay'));
+    };
+    const offUp = this.inputs.onOff((m) => piano.release(m));
+    this.cleanup.push(offUp);
+    const off = this.inputs.on((m) => {
+      piano.press(m);
+      const ev = w.press(m);
+      if (ev.type === 'ok') { piano.flash(m, 'ok'); setDots((ev.index ?? 0) + 1); }
+      else if (ev.type === 'complete') {
+        piano.flash(m, 'ok'); setDots(scale.length); msg.textContent = t('warm.done'); void sayClips(['warm_done'], t('warm.done'));
+        this.profile = { ...this.profile, warmups: this.profile.warmups + 1 };
+        this.award(xpForWarmup(w.failedAttempts.length === 0));
+        setTimeout(() => this.practice(p), 1400);
+      } else if (ev.type === 'attemptFailed') {
+        piano.flash(m, 'bad');
+        const text = t('warm.wrong', { exp: names(ev.expected!), got: names(ev.played!), first });
+        msg.textContent = text; setDots(0); att.textContent = t('warm.attempt', { a: Math.min(w.attempt, 3), n: 3 });
+        void sayClips(['warm_wrong'], text);
+      } else if (ev.type === 'demoStart') { piano.flash(m, 'bad'); void demo(); }
+    });
+    this.cleanup.push(off);
+  }
+
+  // ---------------------------------------------------------------- practice
+  practice(p: Piece) {
+    this.view = () => this.practice(p);
+    const rank = computeRank(this.profile);
+    const assist = assistFor(rank.id);
+    const ps = new PracticeSession(p, assist);
+    ps.slowOpts = this.settings.slowRetry ? { after: this.settings.slowAfter, pct: this.settings.slowPct } : undefined;
+    ps.setSize(4);
+    const piece = p;
+    const d = difficulty(p);
+    let layout: Layout | null = null;
+    let results: Map<number, import('../core/evaluator').NoteStatus> | undefined;
+    let expectedNow = new Set<number>();
+    let playhead: number | null = null;
+    let running = false;
+    let playedEvents: { midi: number; time: number }[] = [];
+    let t0 = 0;
+    let wait: ReturnType<PracticeSession['makeWait']> | null = null;
+    let showHandsAt: (beat: number, play: boolean) => void = () => undefined;
+    let showIdle: () => void = () => undefined;
+    let handsForMidisRef: (set: Set<number>) => void = () => undefined;
+    let timers: number[] = [];
+    const PRESETSPASS = 0.8;
+    let sel: number | null = null;
+    let showNames = this.settings.showNames || assist.showNoteNames;
+    let metro = this.settings.metronome && assist.metronome;
+
+    const canvas = h('canvas', { class: 'staff' });
+    const spacer = h('div', { class: 'spacer' });
+    const wrap = h('div', { class: 'staffwrap' }, spacer, canvas);
+    let lastFocusRow = -1;
+    let scrollRaf = 0;
+    wrap.addEventListener('scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; drawStaff(); }); });
+    const info = h('div', { class: 'info' });
+    const fb = h('div', { class: 'feedback' });
+    const planEl = h('div', { class: 'plan' });
+    const sizeBar = h('div', { class: 'row' });
+    const bpmLabel = h('b', {});
+    const bpmInput = h('input', { type: 'range', min: 30, max: 220, value: ps.targetBpm, class: 'tempoRange',
+      oninput: (e: Event) => {
+        const v = +(e.target as HTMLInputElement).value;
+        if (!running && listening === 'none') { ps.setBpm(v); refresh(); } else bpmLabel.textContent = `${v} BPM`;
+      },
+      onchange: (e: Event) => {
+        const v = +(e.target as HTMLInputElement).value;
+        if (listening !== 'none') { ps.setBpm(v); refresh(); retimeListen(); }
+        else if (running) { stop(); ps.setBpm(v); refresh(); setTimeout(() => start(), 60); }
+      } });
+    const METRO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8l-2.2-16h-3.6z"/><path d="M12 15l5-8"/><circle cx="17.3" cy="6.6" r="1.1" fill="currentColor"/></svg>';
+    const tempoPop = h('div', { class: 'tempopop hidden' });
+    const tempoBtn = h('button', { class: 'metrobtn', title: t('prac.tempoBtn'), onclick: (e: Event) => { e.stopPropagation(); const open = tempoPop.classList.toggle('hidden') === false; tempoBtn.classList.toggle('on', open); } });
+    tempoBtn.innerHTML = METRO_SVG;
+    tempoPop.addEventListener('click', (e) => e.stopPropagation());
+    const closePop = () => { tempoPop.classList.add('hidden'); tempoBtn.classList.remove('on'); };
+    document.addEventListener('click', closePop);
+    const playBtn = h('button', { class: 'primary big', onclick: () => (running ? stop() : start()) });
+    const pianoHolder = h('div', {});
+
+    const label = (r: { firstMeasure: number; lastMeasure: number }) => (r.firstMeasure === r.lastMeasure ? `${t('lbl.bar')} ${piece.measures[r.firstMeasure].number}` : `${t('lbl.bars')} ${piece.measures[r.firstMeasure].number}–${piece.measures[r.lastMeasure].number}`);
+    const stepLabel = () => {
+      const s = ps.step; const reg = ps.region;
+      if (ps.focus) return label(reg);
+      if (s.chunkIds.length > 1 && s.startBeat === ps.chunks[0].startBeat && s.chunkIds.length > 2) return t('lbl.start', { x: label({ firstMeasure: reg.firstMeasure, lastMeasure: reg.lastMeasure }).toLowerCase() });
+      return label(reg);
+    };
+
+    const sizes: { v: ChunkSize | 'custom'; k: string; n?: number }[] = [
+      { v: 'auto', k: 'prac.auto' }, { v: 0.5, k: 'prac.half' }, { v: 1, k: 'prac.bars', n: 1 }, { v: 2, k: 'prac.bars', n: 2 }, { v: 3, k: 'prac.bars', n: 3 }, { v: 4, k: 'prac.bars', n: 4 }, { v: 'custom', k: 'prac.custom' },
+    ];
+    let customMode = false;
+
+    const drawStaff = () => {
+      void document.fonts?.load('40px Bravura');
+      const reg = ps.region;
+      const w = Math.max(520, wrap.clientWidth - 16 || 900);
+      const sp = 8.5;
+      const per = perRowFor(w, sp, piece);
+      const rows = rowCountOf(piece, w, sp, per);
+      const probe = renderStaff(canvas, piece, { width: w, sp, measuresPerRow: per, viewH: 10 });
+      spacer.style.height = probe.totalHeight + 'px';
+      const viewH = Math.min(probe.totalHeight, probe.rowH * 2 + 6);
+      wrap.style.height = viewH + 'px';
+      const firstM = Math.max(0, piece.measures.findIndex((m) => m.start + m.length > reg.startBeat + 1e-9));
+      const focusRow = Math.floor(Math.floor(firstM / per) / 2) * 2; // page by two lines
+      if (focusRow !== lastFocusRow && rows > 0) {
+        lastFocusRow = focusRow;
+        wrap.scrollTop = Math.max(0, probe.headerH + focusRow * probe.rowH - 2);
+      }
+      const viewTop = wrap.scrollTop;
+      canvas.style.top = viewTop + 'px';
+      layout = renderStaff(canvas, piece, { width: w, sp, measuresPerRow: per, viewTop, viewH, highlight: { startBeat: reg.startBeat, endBeat: reg.endBeat }, results, expectedNow, showNames: showNames && piece.notes.length / Math.max(1, piece.measures.length) < 14, hand: ps.hand, playhead, colorNotes: this.settings.mode === 'kid', solfege: getLang() !== 'en' });
+      if (!running && listening === 'none') showIdle();
+    };
+    const refresh = () => {
+      const reg = ps.region;
+      bpmLabel.textContent = `${ps.bpm} BPM (${t('prac.tempo', { pct: Math.round(ps.loop.tempoPct * 100) })})`;
+      playBtn.textContent = running ? `■ ${t('prac.stop')}` : `▶ ${t('prac.play')}`;
+      sizeBar.replaceChildren(...sizes.map((s) => {
+        const on = s.v === 'custom' ? customMode : !customMode && ps.size === s.v;
+        const tag = s.v === ps.suggestedSize && !customMode && ps.size === 'auto' ? ` (${t('prac.suggested')})` : '';
+        return h('button', { class: 'pill' + (on ? ' on' : ''), onclick: () => {
+          if (running) return;
+          if (s.v === 'custom') { customMode = true; sel = null; fb.textContent = t('prac.selecthint'); }
+          else { customMode = false; ps.setSize(s.v as ChunkSize); results = undefined; }
+          refresh();
+        } }, s.k === 'prac.bars' ? t('prac.bars', { n: s.n! }) : t(s.k), s.v === 'auto' ? tag : '');
+      }));
+      info.replaceChildren(
+        h('div', { class: 'row' }, h('span', { class: 'chip' }, t('prac.step', { i: ps.stepIdx + 1, n: ps.plan.length })),
+          h('b', {}, (ps.focus ? '🔁 ' : '') + stepLabel()), h('span', { class: 'chip' }, t('prac.attempt', { n: ps.loop.attempt + 1 })),
+          h('span', { class: 'chip' }, t('prac.passes', { a: ps.loop.consecutive, b: ps.loop.passesRequired }))));
+      planEl.replaceChildren(...ps.plan.map((s, i) => h('i', { class: i < ps.stepIdx ? 'done' : i === ps.stepIdx ? 'now' : '' })));
+      drawStaff();
+    };
+
+    const stop = () => {
+      running = false; timers.forEach(clearTimeout); timers = []; playhead = null; expectedNow = new Set(); piano.clear();
+      wait = null; refresh();
+    };
+
+    const finishAttempt = (report: EvalReport) => {
+      running = false; playhead = null; expectedNow = new Set(); piano.clear();
+      results = resultsMap(report.results);
+      const out = ps.submit(report);
+      const reg = ps.region;
+      const tempoPct = ps.bpm / Math.max(1, ps.targetBpm);
+      const bars = (reg.endBeat - reg.startBeat) / piece.measures[0].length;
+      const xp = xpForAttempt({ difficulty: d, passed: report.passed, overall: report.overall, bars, tempoPct, streak: this.profile.streak });
+      this.profile = { ...this.profile, passages: this.profile.passages + (out.stepDone ? 1 : 0) };
+      this.award(xp);
+      const lines: string[] = [];
+      for (const f of report.faults.slice(0, 4)) {
+        const nm = noteName(f.expectedMidi % 12, piece.keyFifths);
+        const vars = { m: piece.measures[f.measure].number, b: (Math.round(f.beatInMeasure * 100) / 100 + 1).toString(), note: nm, got: f.playedMidi !== undefined ? noteName(f.playedMidi % 12, piece.keyFifths) : '', ms: Math.round(Math.abs(f.deltaMs ?? 0)) };
+        lines.push(t('fb.' + f.kind, vars));
+      }
+      if (report.extras.length) lines.push(t('fb.extra', { n: report.extras.length }));
+      if (report.trend !== 'steady') lines.push(t('fb.' + report.trend));
+      const head = report.passed && report.faults.length === 0 ? t('res.perfect') : report.passed ? t('res.passed') : t('res.failed');
+      const loopMsg = t('loop.' + out.message);
+      const pct = (x: number) => Math.round(x * 100) + '%';
+      fb.replaceChildren(
+        h('div', { class: 'scores' }, h('div', {}, h('small', {}, t('res.pitch')), h('b', {}, pct(report.pitchAccuracy))), h('div', {}, h('small', {}, t('res.rhythm')), h('b', {}, pct(report.rhythmScore))), h('div', {}, h('small', {}, t('res.overall')), h('b', {}, pct(report.overall))), h('div', { class: 'xp' }, t('res.xp', { n: xp }))),
+        h('p', { class: report.passed ? 'good' : 'bad' }, head + ' ' + loopMsg),
+        h('ul', {}, ...lines.map((l) => h('li', {}, l))),
+        h('p', { class: 'focus' }, out.focusStarted ? '🔁 ' + t('fb.focus', { a: piece.measures[out.focusStarted.firstMeasure].number, b: piece.measures[out.focusStarted.lastMeasure].number }) : ''));
+      if (this.settings.mode === 'kid' && report.passed) {
+        const fx = h('div', { class: 'kidfx' }, h('div', {}, h('b', {}, t('kid.bravo')), h('div', { class: 'stars' }, report.faults.length === 0 ? '⭐⭐⭐' : '⭐⭐')));
+        document.body.append(fx); setTimeout(() => fx.remove(), 1700);
+      }
+      {
+        const ids = [report.passed && report.faults.length === 0 ? 'res_perfect' : report.passed ? 'res_passed' : 'res_failed', 'loop_' + out.message];
+        if (out.focusStarted) {
+          const a = piece.measures[out.focusStarted.firstMeasure].number, b2 = piece.measures[out.focusStarted.lastMeasure].number;
+          ids.push(a === b2 ? 'focus_one' : 'focus_prefix', 'n_' + a); if (a !== b2) ids.push('focus_to', 'n_' + b2);
+        }
+        void sayClips(ids, `${head} ${loopMsg}${out.focusStarted ? ' ' + t('fb.focus', { a: piece.measures[out.focusStarted.firstMeasure].number, b: piece.measures[out.focusStarted.lastMeasure].number }) : ''}`);
+      }
+      if (out.pieceDone) {
+        const acc = ps.averageScore;
+        const mp = masterPiece(this.profile, piece.id, { title: piece.title, difficulty: d, date: today(), accuracy: acc });
+        this.profile = mp.profile;
+        this.award(mp.xp);
+        fb.append(h('p', { class: 'good big' }, '★ ' + t('prac.finished') + ' ' + t('res.xp', { n: mp.xp })));
+        void sayClips(['prac_finished'], t('prac.finished'));
+      }
+      refresh();
+    };
+
+    const start = () => {
+      audio();
+      stopSpeaking();
+      const reg = ps.region;
+      results = undefined; fb.textContent = '';
+      running = true; playedEvents = [];
+      const spb = 60000 / ps.bpm;
+      const unit = 4 / piece.timeSig[1];
+      const beatsPerBar = piece.measures[0].length;
+      const countBeats = Math.round(beatsPerBar / unit);
+      refresh();
+      const useWait = assist.waitMode && this.settings.input !== 'mic';
+      if (useWait) {
+        wait = ps.makeWait();
+        expectedNow = new Set(wait.expected); piano.mark(wait.expected, 'expect'); handsForMidisRef(expectedNow); drawStaff();
+        fb.textContent = t('prac.waiting');
+        return;
+      }
+      // count-in
+      const startAt = performance.now() + 150;
+      for (let i = 0; i < countBeats; i++) {
+        timers.push(window.setTimeout(() => { click(0, i === 0); fb.textContent = i === countBeats - 1 ? t('prac.go') : `${countBeats - i}`; }, startAt - performance.now() + i * unit * spb));
+      }
+      t0 = startAt + countBeats * unit * spb;
+      const regionMs = (reg.endBeat - reg.startBeat) * spb;
+      // metronome during the passage
+      for (let b = 0; b < (reg.endBeat - reg.startBeat) / unit; b++) timers.push(window.setTimeout(() => { if (metro) click(0, (reg.startBeat + b * unit) % beatsPerBar < 1e-6); }, t0 + b * unit * spb - performance.now()));
+      // playhead
+      const tick = () => {
+        if (!running) return;
+        const now = performance.now();
+        playhead = now >= t0 ? reg.startBeat + (now - t0) / spb : null;
+        const exp = new Set(piece.notes.filter((n) => playhead !== null && n.start <= playhead + 0.05 && n.start + n.dur > playhead && n.start >= reg.startBeat).map((n) => n.midi));
+        if (playhead !== null) { expectedNow = exp; showHandsAt(playhead, true); }
+        drawStaff();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      timers.push(window.setTimeout(() => { if (!running) return; finishAttempt(ps.evaluate(playedEvents, t0)); }, t0 + regionMs + 900 - performance.now()));
+    };
+
+    const piano = new PianoView(pianoHolder, 21, 108, (m) => this.inputs.emit(m), 88, (m) => this.inputs.release(m));
+    piano.setHandsEnabled(this.settings.showHands);
+    { const ms = piece.notes.map((n) => n.midi); if (ms.length) piano.focus(Math.min(...ms), Math.max(...ms)); }
+    const fing = pieceFingering(piece.notes);
+    // listen mode shows the ornaments the ear hears: a trill alternates two pitches with two different fingers
+    const ornList = expandOrnaments(piece.notes).map((o, k) => {
+      const id = 1e6 + k, base = o.src !== undefined ? piece.notes[o.src] : undefined;
+      let f = o.src !== undefined ? fing.get(o.src) ?? 3 : 3;
+      if (o.alt && base) { const d = Math.sign(o.midi - base.midi) * (o.staff === 2 ? -1 : 1); f = f + d >= 1 && f + d <= 5 ? f + d : f - d; }
+      fing.set(id, f);
+      return { ...o, id, measure: 0, voice: 1, staff: (o.staff ?? 1) as 1 | 2 } as typeof piece.notes[number];
+    });
+    const handNotesOrn = { R: ornList.filter((n) => n.staff === 1).sort((a, b) => a.start - b.start), L: ornList.filter((n) => n.staff === 2).sort((a, b) => a.start - b.start) };
+    // when a note stops sounding on screen: legato holds until the next finger lands, staccato lets go early
+    const endOf = (n: { start: number; dur: number; len?: number }) => n.len === undefined ? n.start + n.dur - Math.min(0.15, n.dur * 0.25) : n.len < 1 ? n.start + n.dur * n.len : n.start + n.dur + (n.len === 1 ? 0.06 : 0);
+    let ornMode = false;
+    const handNotes0 = { R: piece.notes.filter((n) => n.staff === 1).sort((a, b) => a.start - b.start), L: piece.notes.filter((n) => n.staff === 2).sort((a, b) => a.start - b.start) };
+    const press = (n: { id: number; midi: number }): HandPress => ({ midi: n.midi, finger: fing.get(n.id) ?? 3 });
+    const handVisible = (hd: 'R' | 'L') => ps.hand === 'both' || (ps.hand === 1) === (hd === 'R');
+    const lastIdx = (arr: typeof piece.notes, beat: number) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid].start <= beat + 1e-9) lo = mid + 1; else hi = mid; } return lo - 1; };
+    /** Hands at a point in the piece: fingers that should be down now, otherwise hovering over the next notes. */
+    showHandsAt = (beat: number, play: boolean) => {
+      const seen: number[] = [];
+      const sh = piano.setHand.bind(piano);
+      const setH = (hd: 'R' | 'L', ps2: HandPress[], pr: boolean) => { ps2.forEach((q) => seen.push(q.midi)); sh(hd, ps2, pr); };
+      if (!piano.handsOn) return;
+      for (const hd of ['R', 'L'] as const) {
+        if (!handVisible(hd)) { piano.setHand(hd, [], false); continue; }
+        const arr = (ornMode ? handNotesOrn : handNotes0)[hd]; const i = lastIdx(arr, beat);
+        const act: typeof arr = [];
+        for (let j = i; j >= 0 && j > i - 12; j--) if (endOf(arr[j]) > beat + 1e-9) act.push(arr[j]); // short gap so repeated notes strike again
+        if (play && act.length) { setH(hd, act.map(press), true); continue; }
+        const next = arr[i + 1];
+        if (!next) { if (i < 0) piano.setHand(hd, [], false); continue; }
+        const grp: typeof arr = [];
+        for (let j = i + 1; j < arr.length && Math.abs(arr[j].start - next.start) < 1e-6; j++) grp.push(arr[j]);
+        setH(hd, grp.map(press), false);
+      }
+      if (seen.length) piano.focus(Math.min(...seen) - 3, Math.max(...seen) + 3);
+    };
+    const handsForMidis = (set: Set<number>) => {
+      const r = ps.region;
+      const reg = piece.notes.filter((n) => n.start >= r.startBeat - 1e-9 && n.start < r.endBeat && set.has(n.midi)).sort((a, b) => a.start - b.start);
+      if (!reg.length) return;
+      showHandsAt(reg[0].start - 1e-3, false);
+    };
+    handsForMidisRef = handsForMidis;
+    showIdle = () => showHandsAt(ps.region.startBeat - 1e-3, false);
+    const offUp = this.inputs.onOff((m) => piano.release(m));
+    this.cleanup.push(offUp);
+    const off = this.inputs.on((m, time) => {
+      piano.press(m);
+      if (!running) return;
+      if (wait) {
+        const r = wait.press(m);
+        if (!r.correct) piano.flash(m, 'bad');
+        if (r.advanced) {
+          if (r.done) {
+            const acc = Math.max(0, 1 - wait.mistakes / Math.max(1, wait.total + wait.mistakes));
+            const rep = { results: [], extras: [], pitchAccuracy: acc, rhythmScore: 1, overall: acc, avgAbsDeltaMs: 0, driftMsPerBeat: 0, trend: 'steady' as const, faults: [], faultMeasures: [], passed: acc >= PRESETSPASS } as EvalReport;
+            wait = null; finishAttempt(rep);
+          } else { expectedNow = new Set(wait.expected); piano.clear(); piano.mark(wait.expected, 'expect'); handsForMidisRef(expectedNow); drawStaff(); }
+        }
+        return;
+      }
+      playedEvents.push({ midi: m, time });
+    });
+
+    canvas.addEventListener('click', (e) => {
+      if (running || !layout) return;
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      const hit = layout.measureRects.find((m) => x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h);
+      if (!hit) return;
+      if (!customMode) {
+        // a click on a bar plays that bar
+        const m = piece.measures[hit.index];
+        stopSequence(); audio();
+        playSequence(piece.notes.filter((n) => n.start >= m.start - 1e-9 && n.start < m.start + m.length - 1e-9 && (ps.hand === 'both' || n.staff === ps.hand)).map((n) => ({ ...n, start: n.start - m.start })), ps.bpm, undefined, undefined, { warp: makeWarp(piece.tempoMap), base: m.start });
+        return;
+      }
+      if (sel === null) { sel = hit.index; ps.setCustom(hit.index, hit.index); }
+      else { ps.setCustom(sel, hit.index); sel = null; }
+      refresh();
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    let listening: 'none' | 'sel' | 'all' = 'none';
+    const resetListen = () => { listening = 'none'; ornMode = false; listen.textContent = '🔊 ' + t('prac.listenSel'); listenAll.textContent = '🔊 ' + t('prac.listenAll'); };
+    let listenRaf = 0;
+    let listenNotes: typeof piece.notes = [];
+    const warp = makeWarp(piece.tempoMap);
+    let listenCur = { t0: 0, beat: 0, bpm: 100 };
+    const followListen = () => {
+      cancelAnimationFrame(listenRaf);
+      const loop = () => {
+        if (listening === 'none') { piano.mark([], 'demo'); piano.releaseAll(); return; }
+        const beat = warp.beatAt(warp.w(listenCur.beat) + (audio().currentTime - outputDelay() + 0.03 - listenCur.t0) / (60 / listenCur.bpm));
+        if (beat >= listenCur.beat) {
+          showHandsAt(beat, true);
+          piano.mark((listenNotes === piece.notes || true ? ornList.filter((o) => (ps.hand === 'both' || o.staff === ps.hand) && o.start >= listenCur.beat - 1e-9) : listenNotes).filter((n) => n.start <= beat && endOf(n) > beat).map((n) => n.midi), 'demo');
+        }
+        listenRaf = requestAnimationFrame(loop);
+      };
+      listenRaf = requestAnimationFrame(loop);
+    };
+    const unitL = 4 / piece.timeSig[1];
+    /** (Re)starts playback of `listenNotes` from `beat` at the current tempo; the metronome follows the toggle live. */
+    const playFrom = (beat: number) => {
+      const bpm = ps.bpm;
+      listenCur = { t0: audio().currentTime + 0.08, beat, bpm };
+      playSequence(listenNotes.filter((n) => n.start + n.dur > beat + 1e-9).map((n) => ({ ...n, start: Math.max(0, n.start - beat) })), bpm, resetListen,
+        { on: () => metro, unit: unitL, perBar: piece.measures[0].length, beatOffset: beat }, { warp, base: beat });
+      followListen();
+    };
+    const retimeListen = () => {
+      const beat = warp.beatAt(warp.w(listenCur.beat) + (audio().currentTime - listenCur.t0) / (60 / listenCur.bpm));
+      stopSequence();
+      playFrom(Math.max(listenCur.beat, beat));
+    };
+    const startListen = (all: boolean) => {
+      if (listening !== 'none') { stopSequence(); resetListen(); return; }
+      audio();
+      if (all) {
+        listening = 'all'; ornMode = true; listenAll.textContent = '■ ' + t('prac.stop');
+        listenNotes = piece.notes.filter((n) => ps.hand === 'both' || n.staff === ps.hand);
+        playFrom(0);
+      } else {
+        const r = ps.region; listening = 'sel'; ornMode = true; listen.textContent = '■ ' + t('prac.stop');
+        listenNotes = ps.notesInRegion();
+        playFrom(r.startBeat);
+      }
+    };
+    const listen = h('button', { class: 'ghost', onclick: () => startListen(false) }, '🔊 ' + t('prac.listenSel'));
+    const listenAll = h('button', { class: 'ghost', onclick: () => startListen(true) }, '🔊 ' + t('prac.listenAll'));
+    const handSel = h('div', { class: 'row' }, ...([['both', 'prac.both'], [1, 'prac.right'], [2, 'prac.left']] as const).map(([v, k]) => h('button', { class: 'pill small' + (ps.hand === v ? ' on' : ''), onclick: (ev: Event) => { ps.hand = v as 1 | 2 | 'both'; handSel.querySelectorAll('button').forEach((b) => b.classList.remove('on')); (ev.target as HTMLElement).classList.add('on'); refresh(); } }, t(k))));
+    const metroBtn = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: metro, onchange: (e: Event) => { metro = (e.target as HTMLInputElement).checked; this.settings.metronome = metro; this.save(); } }), t('prac.metro'));
+    const handsBtn = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.showHands, onchange: (e: Event) => { this.settings.showHands = (e.target as HTMLInputElement).checked; this.save(); piano.setHandsEnabled(this.settings.showHands); if (this.settings.showHands) showIdle(); } }), t('prac.showhands'));
+    const namesBtn = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: showNames, onchange: (e: Event) => { showNames = (e.target as HTMLInputElement).checked; this.settings.showNames = showNames; this.save(); refresh(); } }), t('prac.names'));
+
+    const instPills = h('div', {});
+    const drawInst = () => { instPills.replaceChildren(this.instrumentPills(this.instCatalog, () => drawInst())); };
+    drawInst();
+    if (!this.instCatalog.length) void sampler.catalog().then((c) => { this.instCatalog = c; drawInst(); }).catch(() => undefined);
+    const body = h('div', { class: 'page wide' },
+      h('div', { class: 'row between' },
+        h('div', {}, h('button', { class: 'ghost', onclick: () => this.intro(piece) }, '← ' + t('common.back')), h('b', { class: 'ptitle' }, ` ${piece.title}`)),
+        h('div', { class: 'row topact' }, listen, listenAll, h('div', { class: 'metrowrap' }, tempoBtn, tempoPop), playBtn)),
+      info, planEl, h('div', { class: 'row between' }, h('div', { class: 'row' }, h('small', {}, t('prac.instrument')), instPills), h('small', { class: 'dim hint' }, t('prac.clickhint'))), wrap,
+      fb, pianoHolder,
+      h('div', { class: 'panel' },
+        h('div', { class: 'adv' }, h('small', {}, t('prac.size')), sizeBar),
+                h('div', { class: 'adv' }, h('small', {}, t('prac.hands')), handSel), h('div', { class: 'row' }, namesBtn, handsBtn)));
+    tempoPop.append(h('div', { class: 'row' }, h('small', {}, t('prac.bpm')), bpmLabel), bpmInput, metroBtn, this.metroPills());
+    this.shell('library', body);
+    this.cleanup.push(() => document.removeEventListener('click', closePop), off, stopSequence, () => { running = false; timers.forEach(clearTimeout); });
+    refresh();
+    window.addEventListener('resize', drawStaff);
+    this.cleanup.push(() => window.removeEventListener('resize', drawStaff));
+    requestAnimationFrame(drawStaff);
+    void document.fonts?.load('40px Bravura').then(() => drawStaff());
+    void (ps.assist.defaultChunk, expectedNow);
+  }
+
+  // ---------------------------------------------------------------- rank
+  rankScreen() {
+    this.view = () => this.rankScreen();
+    const rp = rankProgress(this.profile);
+    const body = h('div', { class: 'page narrow' },
+      h('div', { class: 'card rankhero' }, h('div', { class: 'rankname big' }, `${this.rankName(rp.rank)} ${['I', 'II', 'III'][rp.tier - 1]}`),
+        h('div', { class: 'bar' }, h('i', { style: { width: Math.round(rp.fraction * 100) + '%' } })), h('small', {}, `${this.profile.xp} XP`), h('p', { class: 'dim' }, t('rank.how'))),
+      h('div', { class: 'ladder' }, ...RANKS.map((r) => {
+        const cur = r.id === rp.rank.id, passed = r.index < rp.rank.index;
+        return h('div', { class: 'rung' + (cur ? ' cur' : passed ? ' passed' : '') },
+          h('b', {}, this.rankName(r)), h('small', {}, `${r.minXp} XP`), r.gate ? h('small', {}, this.gateText(r)) : null);
+      })),
+      h('h3', {}, t('rank.stats')),
+      h('p', {}, t('rank.best', { n: this.profile.bestStreak })), h('p', {}, t('rank.passages', { n: this.profile.passages })), h('p', {}, t('rank.warmups', { n: this.profile.warmups })),
+      h('h3', {}, t('rank.mastered')),
+      Object.keys(this.profile.mastered).length ? h('ul', {}, ...Object.values(this.profile.mastered).map((m) => h('li', {}, `★ ${m.title} — ${m.difficulty.toFixed(1)} · ${Math.round(m.accuracy * 100)}%`))) : h('p', { class: 'dim' }, t('home.none')));
+    this.shell('rank', body);
+  }
+
+  // ---------------------------------------------------------------- settings
+  async settingsScreen() {
+    this.view = () => void this.settingsScreen();
+    let insts: InstrumentInfo[] = [];
+    try { insts = await sampler.catalog(); } catch { /* packs missing */ }
+    const test = h('div', { class: 'chip' }, t('set.test'));
+    let micDevs: MediaDeviceInfo[] = [];
+    try { await navigator.mediaDevices.getUserMedia({ audio: true }).then((st) => st.getTracks().forEach((x) => x.stop())); micDevs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch { /* no permission */ }
+    const micSel = h('select', { onchange: (e: Event) => { this.settings.micDeviceId = (e.target as HTMLSelectElement).value; this.inputs.micDeviceId = this.settings.micDeviceId; this.save(); void this.inputs.setKind('mic'); } },
+      h('option', { value: '' }, 'Défaut Windows'), ...micDevs.map((d) => h('option', { value: d.deviceId, selected: d.deviceId === this.settings.micDeviceId }, d.label || d.deviceId.slice(0, 8))));
+    const devSel = h('select', { onchange: (e: Event) => { this.settings.midiDeviceId = (e.target as HTMLSelectElement).value; this.save(); void this.inputs.setKind('midi', this.settings.midiDeviceId); } },
+      h('option', { value: '' }, this.midiDevices.length ? '—' : t('set.nodev')), ...this.midiDevices.map((d) => h('option', { value: d.id, selected: d.id === this.settings.midiDeviceId }, d.name)));
+    const body = h('div', { class: 'page narrow' }, h('h2', {}, t('set.title')),
+      h('label', {}, t('set.lang')),
+      h('div', { class: 'row' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'pill' + (getLang() === l ? ' on' : ''), onclick: () => { this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.settingsScreen(); } }, { en: 'English', fr: 'Français', es: 'Español' }[l]))),
+      h('label', {}, t('set.input')),
+      h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (this.settings.input === k ? ' on' : ''), onclick: () => { this.settings.input = k; this.save(); void this.inputs.setKind(k, this.settings.midiDeviceId); void this.settingsScreen(); } }, t('in.' + k)))),
+      this.settings.input === 'midi' ? h('div', {}, h('label', {}, t('set.midi')), devSel) : null,
+      this.settings.input === 'mic' ? h('div', {}, h('label', {}, 'Micro / entrée audio'), micSel, h('label', {}, t('set.mic')), h('input', { type: 'range', min: 0.002, max: 0.08, step: 0.002, value: this.settings.micSensitivity, oninput: (e: Event) => { const v = +(e.target as HTMLInputElement).value; this.settings.micSensitivity = v; this.inputs.micSensitivity = v; this.save(); void this.inputs.setKind('mic'); } })) : null,
+      h('label', {}, t('set.instrument')),
+      this.instrumentPills(insts, () => void this.settingsScreen()),
+      h('label', {}, t('set.mode')),
+      h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (this.settings.mode === k ? ' on' : ''), onclick: () => { this.settings.mode = k; if (k === 'kid') { this.settings.showNames = true; } this.save(); this.applyMode(); void this.settingsScreen(); } }, t('set.mode.' + k)))),
+      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.metronome, onchange: (e: Event) => { this.settings.metronome = (e.target as HTMLInputElement).checked; this.save(); } }), t('set.beat')),
+      this.metroPills(),
+      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.showHands, onchange: (e: Event) => { this.settings.showHands = (e.target as HTMLInputElement).checked; this.save(); } }), t('prac.showhands')),
+      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.slowRetry, onchange: (e: Event) => { this.settings.slowRetry = (e.target as HTMLInputElement).checked; this.save(); } }), t('prac.slowset')),
+      h('div', { class: 'row' }, h('small', {}, t('prac.slowafter')), ...[3, 4, 5, 6].map((n) => h('button', { class: 'pill small' + (this.settings.slowAfter === n ? ' on' : ''), onclick: () => { this.settings.slowAfter = n; this.save(); void this.settingsScreen(); } }, String(n)))),
+      h('div', { class: 'row' }, h('small', {}, t('prac.slowtempo')), ...[40, 50, 60, 70].map((n) => h('button', { class: 'pill small' + (Math.round(this.settings.slowPct * 100) === n ? ' on' : ''), onclick: () => { this.settings.slowPct = n / 100; this.save(); void this.settingsScreen(); } }, String(n)))),
+      h('p', { class: 'dim' }, t('set.pedalhint')),
+      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.voice, onchange: (e: Event) => { this.settings.voice = (e.target as HTMLInputElement).checked; setVoiceEnabled(this.settings.voice); this.save(); } }), t('set.voice')),
+      test,
+      h('h3', {}, t('set.licences')),
+      h('details', { class: 'credits' }, h('summary', {}, t('set.licnote')), h('ul', {}, ...insts.map((i) => h('li', {}, i.credit, ' — ', h('a', { href: i.url, target: '_blank', rel: 'noreferrer' }, 'source'))))),
+      h('button', { class: 'danger', onclick: () => { if (confirm(t('set.confirm'))) { this.profile = newProfile(); this.settings = { ...this.settings, onboarded: false }; this.imports = []; saveImports([]); this.save(); this.onboarding(); } } }, t('set.reset')));
+    this.shell('settings', body);
+    const off = this.inputs.on((m) => { test.textContent = `♪ ${noteName(m % 12, 0)}${Math.floor(m / 12) - 1}`; });
+    this.cleanup.push(off);
+  }
+}

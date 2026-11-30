@@ -1,0 +1,75 @@
+{
+  "name": "noteo",
+  "productName": "Noteo",
+  "version": "0.1.0",
+  "description": "Learn piano from zero to Maestro: sheet music, MIDI keyboard feedback, rhythm coaching.",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "author": "Noteo",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "electron:dev": "ELECTRON_DEV=1 electron .",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "app.noteo.desktop",
+    "productName": "Noteo",
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "@tonejs/midi": "^2.0.28",
+    "@types/three": "^0.187.0",
+    "fflate": "^0.8.3",
+    "opensheetmusicdisplay": "^3.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.187.0",
+    "verovio": "^6.4.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "@vexflow-fonts/bravura": "^1.0.2",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

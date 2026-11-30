@@ -1,0 +1,1356 @@
+{
+ "version": 1,
+ "instruments": {
+  "piano": {
+   "name": "Grand Piano",
+   "credit": "Salamander Grand Piano V3 by Alexander Holm (Yamaha C5), CC BY 3.0",
+   "url": "https://sfzinstruments.github.io/pianos/salamander",
+   "release": 0.35,
+   "layers": [
+    {
+     "vel": 11,
+     "samples": [
+      {
+       "midi": 21,
+       "file": "piano/21_0.ogg"
+      },
+      {
+       "midi": 24,
+       "file": "piano/24_0.ogg"
+      },
+      {
+       "midi": 27,
+       "file": "piano/27_0.ogg"
+      },
+      {
+       "midi": 30,
+       "file": "piano/30_0.ogg"
+      },
+      {
+       "midi": 33,
+       "file": "piano/33_0.ogg"
+      },
+      {
+       "midi": 36,
+       "file": "piano/36_0.ogg"
+      },
+      {
+       "midi": 39,
+       "file": "piano/39_0.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "piano/42_0.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "piano/45_0.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "piano/48_0.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "piano/51_0.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "piano/54_0.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "piano/57_0.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "piano/60_0.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "piano/63_0.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "piano/66_0.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "piano/69_0.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "piano/72_0.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "piano/75_0.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "piano/78_0.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "piano/81_0.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "piano/84_0.ogg"
+      },
+      {
+       "midi": 87,
+       "file": "piano/87_0.ogg"
+      },
+      {
+       "midi": 90,
+       "file": "piano/90_0.ogg"
+      },
+      {
+       "midi": 93,
+       "file": "piano/93_0.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "piano/96_0.ogg"
+      },
+      {
+       "midi": 99,
+       "file": "piano/99_0.ogg"
+      },
+      {
+       "midi": 102,
+       "file": "piano/102_0.ogg"
+      },
+      {
+       "midi": 105,
+       "file": "piano/105_0.ogg"
+      },
+      {
+       "midi": 108,
+       "file": "piano/108_0.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 32,
+     "samples": [
+      {
+       "midi": 21,
+       "file": "piano/21_1.ogg"
+      },
+      {
+       "midi": 24,
+       "file": "piano/24_1.ogg"
+      },
+      {
+       "midi": 27,
+       "file": "piano/27_1.ogg"
+      },
+      {
+       "midi": 30,
+       "file": "piano/30_1.ogg"
+      },
+      {
+       "midi": 33,
+       "file": "piano/33_1.ogg"
+      },
+      {
+       "midi": 36,
+       "file": "piano/36_1.ogg"
+      },
+      {
+       "midi": 39,
+       "file": "piano/39_1.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "piano/42_1.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "piano/45_1.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "piano/48_1.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "piano/51_1.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "piano/54_1.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "piano/57_1.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "piano/60_1.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "piano/63_1.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "piano/66_1.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "piano/69_1.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "piano/72_1.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "piano/75_1.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "piano/78_1.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "piano/81_1.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "piano/84_1.ogg"
+      },
+      {
+       "midi": 87,
+       "file": "piano/87_1.ogg"
+      },
+      {
+       "midi": 90,
+       "file": "piano/90_1.ogg"
+      },
+      {
+       "midi": 93,
+       "file": "piano/93_1.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "piano/96_1.ogg"
+      },
+      {
+       "midi": 99,
+       "file": "piano/99_1.ogg"
+      },
+      {
+       "midi": 102,
+       "file": "piano/102_1.ogg"
+      },
+      {
+       "midi": 105,
+       "file": "piano/105_1.ogg"
+      },
+      {
+       "midi": 108,
+       "file": "piano/108_1.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 53,
+     "samples": [
+      {
+       "midi": 21,
+       "file": "piano/21_2.ogg"
+      },
+      {
+       "midi": 24,
+       "file": "piano/24_2.ogg"
+      },
+      {
+       "midi": 27,
+       "file": "piano/27_2.ogg"
+      },
+      {
+       "midi": 30,
+       "file": "piano/30_2.ogg"
+      },
+      {
+       "midi": 33,
+       "file": "piano/33_2.ogg"
+      },
+      {
+       "midi": 36,
+       "file": "piano/36_2.ogg"
+      },
+      {
+       "midi": 39,
+       "file": "piano/39_2.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "piano/42_2.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "piano/45_2.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "piano/48_2.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "piano/51_2.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "piano/54_2.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "piano/57_2.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "piano/60_2.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "piano/63_2.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "piano/66_2.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "piano/69_2.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "piano/72_2.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "piano/75_2.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "piano/78_2.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "piano/81_2.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "piano/84_2.ogg"
+      },
+      {
+       "midi": 87,
+       "file": "piano/87_2.ogg"
+      },
+      {
+       "midi": 90,
+       "file": "piano/90_2.ogg"
+      },
+      {
+       "midi": 93,
+       "file": "piano/93_2.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "piano/96_2.ogg"
+      },
+      {
+       "midi": 99,
+       "file": "piano/99_2.ogg"
+      },
+      {
+       "midi": 102,
+       "file": "piano/102_2.ogg"
+      },
+      {
+       "midi": 105,
+       "file": "piano/105_2.ogg"
+      },
+      {
+       "midi": 108,
+       "file": "piano/108_2.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 74,
+     "samples": [
+      {
+       "midi": 21,
+       "file": "piano/21_3.ogg"
+      },
+      {
+       "midi": 24,
+       "file": "piano/24_3.ogg"
+      },
+      {
+       "midi": 27,
+       "file": "piano/27_3.ogg"
+      },
+      {
+       "midi": 30,
+       "file": "piano/30_3.ogg"
+      },
+      {
+       "midi": 33,
+       "file": "piano/33_3.ogg"
+      },
+      {
+       "midi": 36,
+       "file": "piano/36_3.ogg"
+      },
+      {
+       "midi": 39,
+       "file": "piano/39_3.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "piano/42_3.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "piano/45_3.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "piano/48_3.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "piano/51_3.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "piano/54_3.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "piano/57_3.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "piano/60_3.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "piano/63_3.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "piano/66_3.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "piano/69_3.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "piano/72_3.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "piano/75_3.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "piano/78_3.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "piano/81_3.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "piano/84_3.ogg"
+      },
+      {
+       "midi": 87,
+       "file": "piano/87_3.ogg"
+      },
+      {
+       "midi": 90,
+       "file": "piano/90_3.ogg"
+      },
+      {
+       "midi": 93,
+       "file": "piano/93_3.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "piano/96_3.ogg"
+      },
+      {
+       "midi": 99,
+       "file": "piano/99_3.ogg"
+      },
+      {
+       "midi": 102,
+       "file": "piano/102_3.ogg"
+      },
+      {
+       "midi": 105,
+       "file": "piano/105_3.ogg"
+      },
+      {
+       "midi": 108,
+       "file": "piano/108_3.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 95,
+     "samples": [
+      {
+       "midi": 21,
+       "file": "piano/21_4.ogg"
+      },
+      {
+       "midi": 24,
+       "file": "piano/24_4.ogg"
+      },
+      {
+       "midi": 27,
+       "file": "piano/27_4.ogg"
+      },
+      {
+       "midi": 30,
+       "file": "piano/30_4.ogg"
+      },
+      {
+       "midi": 33,
+       "file": "piano/33_4.ogg"
+      },
+      {
+       "midi": 36,
+       "file": "piano/36_4.ogg"
+      },
+      {
+       "midi": 39,
+       "file": "piano/39_4.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "piano/42_4.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "piano/45_4.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "piano/48_4.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "piano/51_4.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "piano/54_4.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "piano/57_4.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "piano/60_4.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "piano/63_4.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "piano/66_4.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "piano/69_4.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "piano/72_4.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "piano/75_4.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "piano/78_4.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "piano/81_4.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "piano/84_4.ogg"
+      },
+      {
+       "midi": 87,
+       "file": "piano/87_4.ogg"
+      },
+      {
+       "midi": 90,
+       "file": "piano/90_4.ogg"
+      },
+      {
+       "midi": 93,
+       "file": "piano/93_4.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "piano/96_4.ogg"
+      },
+      {
+       "midi": 99,
+       "file": "piano/99_4.ogg"
+      },
+      {
+       "midi": 102,
+       "file": "piano/102_4.ogg"
+      },
+      {
+       "midi": 105,
+       "file": "piano/105_4.ogg"
+      },
+      {
+       "midi": 108,
+       "file": "piano/108_4.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 116,
+     "samples": [
+      {
+       "midi": 21,
+       "file": "piano/21_5.ogg"
+      },
+      {
+       "midi": 24,
+       "file": "piano/24_5.ogg"
+      },
+      {
+       "midi": 27,
+       "file": "piano/27_5.ogg"
+      },
+      {
+       "midi": 30,
+       "file": "piano/30_5.ogg"
+      },
+      {
+       "midi": 33,
+       "file": "piano/33_5.ogg"
+      },
+      {
+       "midi": 36,
+       "file": "piano/36_5.ogg"
+      },
+      {
+       "midi": 39,
+       "file": "piano/39_5.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "piano/42_5.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "piano/45_5.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "piano/48_5.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "piano/51_5.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "piano/54_5.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "piano/57_5.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "piano/60_5.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "piano/63_5.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "piano/66_5.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "piano/69_5.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "piano/72_5.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "piano/75_5.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "piano/78_5.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "piano/81_5.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "piano/84_5.ogg"
+      },
+      {
+       "midi": 87,
+       "file": "piano/87_5.ogg"
+      },
+      {
+       "midi": 90,
+       "file": "piano/90_5.ogg"
+      },
+      {
+       "midi": 93,
+       "file": "piano/93_5.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "piano/96_5.ogg"
+      },
+      {
+       "midi": 99,
+       "file": "piano/99_5.ogg"
+      },
+      {
+       "midi": 102,
+       "file": "piano/102_5.ogg"
+      },
+      {
+       "midi": 105,
+       "file": "piano/105_5.ogg"
+      },
+      {
+       "midi": 108,
+       "file": "piano/108_5.ogg"
+      }
+     ]
+    }
+   ]
+  },
+  "rhodes": {
+   "name": "Rhodes Electric Piano",
+   "credit": "jRhodes3d by Jeff Learman (Rhodes Mark I Stage 73), CC BY 4.0",
+   "url": "https://github.com/sfzinstruments/jlearman.jRhodes3d",
+   "release": 0.4,
+   "layers": [
+    {
+     "vel": 13,
+     "samples": [
+      {
+       "midi": 29,
+       "file": "rhodes/29_0.ogg"
+      },
+      {
+       "midi": 35,
+       "file": "rhodes/35_0.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "rhodes/40_0.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "rhodes/45_0.ogg"
+      },
+      {
+       "midi": 50,
+       "file": "rhodes/50_0.ogg"
+      },
+      {
+       "midi": 55,
+       "file": "rhodes/55_0.ogg"
+      },
+      {
+       "midi": 59,
+       "file": "rhodes/59_0.ogg"
+      },
+      {
+       "midi": 62,
+       "file": "rhodes/62_0.ogg"
+      },
+      {
+       "midi": 65,
+       "file": "rhodes/65_0.ogg"
+      },
+      {
+       "midi": 71,
+       "file": "rhodes/71_0.ogg"
+      },
+      {
+       "midi": 76,
+       "file": "rhodes/76_0.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 38,
+     "samples": [
+      {
+       "midi": 29,
+       "file": "rhodes/29_1.ogg"
+      },
+      {
+       "midi": 35,
+       "file": "rhodes/35_1.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "rhodes/40_1.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "rhodes/45_1.ogg"
+      },
+      {
+       "midi": 50,
+       "file": "rhodes/50_1.ogg"
+      },
+      {
+       "midi": 55,
+       "file": "rhodes/55_1.ogg"
+      },
+      {
+       "midi": 59,
+       "file": "rhodes/59_1.ogg"
+      },
+      {
+       "midi": 62,
+       "file": "rhodes/62_1.ogg"
+      },
+      {
+       "midi": 65,
+       "file": "rhodes/65_1.ogg"
+      },
+      {
+       "midi": 71,
+       "file": "rhodes/71_1.ogg"
+      },
+      {
+       "midi": 76,
+       "file": "rhodes/76_1.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "rhodes/81_1.ogg"
+      },
+      {
+       "midi": 86,
+       "file": "rhodes/86_1.ogg"
+      },
+      {
+       "midi": 91,
+       "file": "rhodes/91_1.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "rhodes/96_1.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 64,
+     "samples": [
+      {
+       "midi": 29,
+       "file": "rhodes/29_2.ogg"
+      },
+      {
+       "midi": 35,
+       "file": "rhodes/35_2.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "rhodes/40_2.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "rhodes/45_2.ogg"
+      },
+      {
+       "midi": 50,
+       "file": "rhodes/50_2.ogg"
+      },
+      {
+       "midi": 55,
+       "file": "rhodes/55_2.ogg"
+      },
+      {
+       "midi": 59,
+       "file": "rhodes/59_2.ogg"
+      },
+      {
+       "midi": 62,
+       "file": "rhodes/62_2.ogg"
+      },
+      {
+       "midi": 65,
+       "file": "rhodes/65_2.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 89,
+     "samples": [
+      {
+       "midi": 29,
+       "file": "rhodes/29_3.ogg"
+      },
+      {
+       "midi": 35,
+       "file": "rhodes/35_3.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "rhodes/40_3.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "rhodes/45_3.ogg"
+      },
+      {
+       "midi": 50,
+       "file": "rhodes/50_3.ogg"
+      },
+      {
+       "midi": 55,
+       "file": "rhodes/55_3.ogg"
+      },
+      {
+       "midi": 59,
+       "file": "rhodes/59_3.ogg"
+      },
+      {
+       "midi": 62,
+       "file": "rhodes/62_3.ogg"
+      },
+      {
+       "midi": 65,
+       "file": "rhodes/65_3.ogg"
+      },
+      {
+       "midi": 71,
+       "file": "rhodes/71_3.ogg"
+      },
+      {
+       "midi": 76,
+       "file": "rhodes/76_3.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "rhodes/81_3.ogg"
+      },
+      {
+       "midi": 86,
+       "file": "rhodes/86_3.ogg"
+      },
+      {
+       "midi": 91,
+       "file": "rhodes/91_3.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "rhodes/96_3.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 114,
+     "samples": [
+      {
+       "midi": 29,
+       "file": "rhodes/29_4.ogg"
+      },
+      {
+       "midi": 35,
+       "file": "rhodes/35_4.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "rhodes/40_4.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "rhodes/45_4.ogg"
+      },
+      {
+       "midi": 50,
+       "file": "rhodes/50_4.ogg"
+      },
+      {
+       "midi": 55,
+       "file": "rhodes/55_4.ogg"
+      },
+      {
+       "midi": 59,
+       "file": "rhodes/59_4.ogg"
+      },
+      {
+       "midi": 62,
+       "file": "rhodes/62_4.ogg"
+      },
+      {
+       "midi": 65,
+       "file": "rhodes/65_4.ogg"
+      },
+      {
+       "midi": 71,
+       "file": "rhodes/71_4.ogg"
+      },
+      {
+       "midi": 76,
+       "file": "rhodes/76_4.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "rhodes/81_4.ogg"
+      },
+      {
+       "midi": 86,
+       "file": "rhodes/86_4.ogg"
+      },
+      {
+       "midi": 91,
+       "file": "rhodes/91_4.ogg"
+      },
+      {
+       "midi": 96,
+       "file": "rhodes/96_4.ogg"
+      }
+     ]
+    }
+   ]
+  },
+  "guitar": {
+   "name": "Acoustic Guitar",
+   "credit": "Shinyguitar by D. Smolken / Karoryfer Samples, CC0",
+   "url": "https://github.com/sfzinstruments/karoryfer.shinyguitar",
+   "release": 0.3,
+   "layers": [
+    {
+     "vel": 16,
+     "samples": [
+      {
+       "midi": 37,
+       "file": "guitar/37_0.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "guitar/40_0.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "guitar/42_0.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "guitar/45_0.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "guitar/48_0.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "guitar/51_0.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "guitar/54_0.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "guitar/57_0.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "guitar/60_0.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "guitar/63_0.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "guitar/66_0.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "guitar/69_0.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "guitar/72_0.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "guitar/75_0.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "guitar/78_0.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "guitar/81_0.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "guitar/84_0.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 48,
+     "samples": [
+      {
+       "midi": 37,
+       "file": "guitar/37_1.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "guitar/40_1.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "guitar/42_1.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "guitar/45_1.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "guitar/48_1.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "guitar/51_1.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "guitar/54_1.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "guitar/57_1.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "guitar/60_1.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "guitar/63_1.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "guitar/66_1.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "guitar/69_1.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "guitar/72_1.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "guitar/75_1.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "guitar/78_1.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "guitar/81_1.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "guitar/84_1.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 79,
+     "samples": [
+      {
+       "midi": 37,
+       "file": "guitar/37_2.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "guitar/40_2.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "guitar/42_2.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "guitar/45_2.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "guitar/48_2.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "guitar/51_2.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "guitar/54_2.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "guitar/57_2.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "guitar/60_2.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "guitar/63_2.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "guitar/66_2.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "guitar/69_2.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "guitar/72_2.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "guitar/75_2.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "guitar/78_2.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "guitar/81_2.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "guitar/84_2.ogg"
+      }
+     ]
+    },
+    {
+     "vel": 111,
+     "samples": [
+      {
+       "midi": 37,
+       "file": "guitar/37_3.ogg"
+      },
+      {
+       "midi": 40,
+       "file": "guitar/40_3.ogg"
+      },
+      {
+       "midi": 42,
+       "file": "guitar/42_3.ogg"
+      },
+      {
+       "midi": 45,
+       "file": "guitar/45_3.ogg"
+      },
+      {
+       "midi": 48,
+       "file": "guitar/48_3.ogg"
+      },
+      {
+       "midi": 51,
+       "file": "guitar/51_3.ogg"
+      },
+      {
+       "midi": 54,
+       "file": "guitar/54_3.ogg"
+      },
+      {
+       "midi": 57,
+       "file": "guitar/57_3.ogg"
+      },
+      {
+       "midi": 60,
+       "file": "guitar/60_3.ogg"
+      },
+      {
+       "midi": 63,
+       "file": "guitar/63_3.ogg"
+      },
+      {
+       "midi": 66,
+       "file": "guitar/66_3.ogg"
+      },
+      {
+       "midi": 69,
+       "file": "guitar/69_3.ogg"
+      },
+      {
+       "midi": 72,
+       "file": "guitar/72_3.ogg"
+      },
+      {
+       "midi": 75,
+       "file": "guitar/75_3.ogg"
+      },
+      {
+       "midi": 78,
+       "file": "guitar/78_3.ogg"
+      },
+      {
+       "midi": 81,
+       "file": "guitar/81_3.ogg"
+      },
+      {
+       "midi": 84,
+       "file": "guitar/84_3.ogg"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

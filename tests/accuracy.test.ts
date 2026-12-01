@@ -107,6 +107,21 @@ describe('clefs', () => {
   });
 });
 
+describe('cross-staff voices', () => {
+  it('keep one voice across both staves, each note on its own staff, beamed together', () => {
+    // voice 1 arpeggio: two sixteenths on the bass staff, two on the treble staff, then a half-bar rest
+    const arp = ([{ midi: 44, staff: 2 }, { midi: 49, staff: 2 }, { midi: 56, staff: 1 }, { midi: 61, staff: 1 }] as { midi: number; staff: 1 | 2 }[])
+      .map((x, i) => ({ ...x, start: i * 0.25, dur: 0.25, voice: 1 }));
+    const p = piece([...arp, { midi: 37, staff: 2 as const, voice: 5, start: 0, dur: 4 }], 1);
+    const x = writtenToMusicXml(p);
+    const voice1 = [...x.matchAll(/<note id="n(\d)-0">[\s\S]*?<voice>(\d)<\/voice>[\s\S]*?<staff>(\d)<\/staff>([\s\S]*?)<\/note>/g)]
+      .filter((m) => +m[1] < 4).map((m) => ({ voice: m[2], staff: m[3], beam: /<beam number="1">(\w+)/.exec(m[4])?.[1] }));
+    expect(voice1.map((v) => v.voice)).toEqual(['1', '1', '1', '1']);
+    expect(voice1.map((v) => v.staff)).toEqual(['2', '2', '1', '1']);
+    expect(voice1.map((v) => v.beam)).toEqual(['begin', 'continue', 'continue', 'end']);
+  });
+});
+
 describe('engraving output', () => {
   it('beams eighths by half bar in 4/4 and writes dynamics, hairpins, pedal and articulations', () => {
     const notes = Array.from({ length: 8 }, (_, i) => ({ start: i * 0.5, dur: 0.5, midi: 60 + i }));

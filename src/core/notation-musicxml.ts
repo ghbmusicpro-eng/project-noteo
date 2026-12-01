@@ -95,7 +95,7 @@ function noteXml(e: WrittenEvent, xmlVoice: number, stem: 'up' | 'down' | undefi
   const lead = first ? e.pitches.map((p) => ctx.byId.get(p.noteId)?.grace ?? []).find((g) => g.length) ?? [] : [];
   const graces = lead.map((midi) => {
     const s = spellPitch(midi, ctx.fifths, ctx.mode);
-    return `<note><grace slash="yes"/><pitch><step>${s.step}</step>${s.alter ? `<alter>${s.alter}</alter>` : ''}<octave>${s.octave}</octave></pitch><voice>${xmlVoice}</voice><type>eighth</type><staff>${e.staff}</staff></note>`;
+    return `<note><grace slash="yes"/><pitch><step>${s.step}</step>${s.alter ? `<alter>${s.alter}</alter>` : ''}<octave>${s.octave}</octave></pitch><voice>${xmlVoice}</voice><type>eighth</type><staff>${e.displayStaff ?? e.staff}</staff></note>`;
   }).join('');
   return graces + e.pitches.map((p, i) => {
     const k = ids.get(p.noteId) ?? 0;
@@ -126,7 +126,7 @@ function noteXml(e: WrittenEvent, xmlVoice: number, stem: 'up' | 'down' | undefi
       + `<duration>${e.dur}</duration>${ties}<voice>${xmlVoice}</voice><type>${TYPE_NAME[e.type] ?? 'quarter'}</type>${'<dot/>'.repeat(e.dots)}`
       + (p.show ? `<accidental>${p.show}</accidental>` : '')
       + (e.tuplet ? '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>' : '')
-      + (stem ? `<stem>${stem}</stem>` : '') + `<staff>${e.staff}</staff>`
+      + (stem ? `<stem>${stem}</stem>` : '') + `<staff>${e.displayStaff ?? e.staff}</staff>`
       + (i === 0 && beam ? beam.map((b, li) => `<beam number="${li + 1}">${b}</beam>`).join('') : '')
       + notations + '</note>';
   }).join('');

@@ -36,6 +36,8 @@ export interface WrittenEvent {
   kind: 'note' | 'rest';
   measure: number;
   staff: Staff;
+  /** staff the notes are drawn on when it differs from the voice's staff (cross-staff passage) */
+  displayStaff?: Staff;
   /** 1 = upper voice (stems up when two voices), 2 = lower voice */
   voice: number;
   /** position from the start of the bar, in units */
@@ -363,8 +365,13 @@ export function notate(piece: Piece): WrittenScore {
     }
   }
 
+  // Cross-staff voices: in a file, a voice belongs to the part and may move between staves within a bar
+  // (arpeggios). Its notes stay in ONE stream on the voice's home staff, each drawn on its own staff, so
+  // the engraver can beam across the staves instead of breaking the figure up with rests.
+  const homeOf = crossStaffHomes(piece);
+  const streamStaff = (n: Note): Staff => homeOf.get(n.id) ?? n.staff;
   for (const staff of [1, 2] as Staff[]) {
-    const voices = assignVoices(piece.notes.filter((n) => n.staff === staff));
+    const voices = assignVoices(piece.notes.filter((n) => streamStaff(n) === staff));
     const used = [...voices.entries()].filter(([, segs]) => segs.length);
     const voiceList = used.length ? used : [[1, []] as [number, Seg[]]];
     for (const [voice, segs] of voiceList) {
@@ -407,6 +414,9 @@ export function notate(piece: Piece): WrittenScore {
             if (!p.value) ev.irregular = true;
             if (it.seg) {
               ev.pitches = it.seg.notes.map((n) => ({ midi: n.midi, spelling: spelled.get(n.id)!, noteId: n.id })).sort((a, b) => a.midi - b.midi);
+              // drawn on the other staff when most of the chord sits there
+              const away = it.seg.notes.filter((n) => n.staff !== staff).length;
+              if (away * 2 > it.seg.notes.length) ev.displayStaff = staff === 1 ? 2 : 1;
               if (it.tieStop || pi > 0) ev.tieStop = true;
               if (it.tieStart || pi < parts.length - 1) ev.tieStart = true;
             }
@@ -424,7 +434,7 @@ export function notate(piece: Piece): WrittenScore {
     for (const staff of [1, 2]) {
       const state = new Map<string, number>();
       for (const ev of bar.events) {
-        if (ev.staff !== staff || ev.kind !== 'note') continue;
+        if ((ev.displayStaff ?? ev.staff) !== staff || ev.kind !== 'note') continue;
         for (const p of ev.pitches) {
           const id = p.spelling.step + p.spelling.octave;
           const current = state.has(id) ? state.get(id)! : key[p.spelling.step];
@@ -436,6 +446,29 @@ export function notate(piece: Piece): WrittenScore {
     }
   }
   return { measures };
+}
+
+/**
+ * Home staff of every note whose voice crosses staves within a bar (files only: a MIDI "voice" is a track).
+ * The home staff follows the usual voice numbering (1-4 upper staff, 5-8 lower staff), else the staff
+ * holding most of the voice's notes in that bar. Notes not listed stay on their own staff.
+ */
+export function crossStaffHomes(piece: Piece): Map<number, Staff> {
+  const out = new Map<number, Staff>();
+  if (piece.source === 'midi') return out;
+  const groups = new Map<string, Note[]>();
+  for (const n of piece.notes) {
+    const k = `${n.measure}:${n.voice}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(n);
+  }
+  for (const ns of groups.values()) {
+    const up = ns.filter((n) => n.staff === 1).length, down = ns.length - up;
+    if (!up || !down) continue;
+    const v = ns[0].voice % 10;
+    const home: Staff = v >= 1 && v <= 4 ? 1 : v >= 5 && v <= 8 ? 2 : up >= down ? 1 : 2;
+    for (const n of ns) if (n.staff !== home) out.set(n.id, home);
+  }
+  return out;
 }
 
 /** Staff position helper for renderers: diatonic number (C4 = 28). */

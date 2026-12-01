@@ -13,7 +13,7 @@ describe('dynamics and articulations import', () => {
   it('reads ff/pp as velocity and staccato as shortened', () => {
     const p = parseMusicXml(xml);
     const [a, b, c] = p.notes;
-    expect(a.vel).toBeGreaterThan(0.85);
+    expect(a.vel).toBeGreaterThan(0.78) // ff on the balanced scale (0.82);
     expect(a.stac).toBe(true);
     expect(b.vel).toBeLessThan(0.4);
     expect(b.stac).toBe(false);

@@ -3,6 +3,7 @@ import { buildTempoMap, tempoWord, type TempoEvent } from './tempo';
 import { unzipSync, strFromU8 } from 'fflate';
 import { pedalRanges, SCHEMA_VERSION } from './types';
 import { modeForSignature } from './analysis';
+import { balanceDynamics } from './loudness';
 import { validatePiece, pieceConfidence } from './score-data';
 import type { KeyChange, Measure, Mode, Note, Piece, Rest, ScoreMark, Staff, TimeChange } from './types';
 import type { ImportMeta } from './midi-import';
@@ -329,7 +330,7 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
   // cannot see rests or ties across barlines and flags correct bars, so its bar messages are dropped
   const validation = validatePiece(partial).filter((v) => !(v.code === 'duration' && v.noteId === undefined));
   const suspectAll = [...(partial.suspect ?? [])];
-  return { ...partial, validation, confidence: pieceConfidence({ ...partial, suspect: suspectAll }), suspect: suspectAll.length ? suspectAll : undefined };
+  return balanceDynamics({ ...partial, validation, confidence: pieceConfidence({ ...partial, suspect: suspectAll }), suspect: suspectAll.length ? suspectAll : undefined });
 }
 
 /**

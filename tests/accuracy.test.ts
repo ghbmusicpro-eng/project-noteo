@@ -10,6 +10,7 @@ import { SCHEMA_VERSION, type Note, type Piece } from '../src/core/types';
 import { judgeDynamics, judgePedal } from '../src/core/expression';
 import { evaluate, PRESETS } from '../src/core/evaluator';
 import { buildPiece, kindOf } from '../src/core/import-source';
+import { balanceDynamics, chordGain, LEVEL } from '../src/core/loudness';
 
 const piece = (notes: Partial<Note>[], bars = 2, over: Partial<Piece> = {}): Piece => ({
   id: 't', title: 't', composer: '', source: 'musicxml', bpm: 100, keyFifths: 0, mode: 'major', timeSig: [4, 4],
@@ -200,5 +201,28 @@ describe('rebuilding a piece from its kept original file', () => {
     expect(kindOf('song.MID')).toBe('midi');
     expect(kindOf('a.musicxml')).toBe('xml');
     expect(kindOf('a.pdf')).toBeUndefined();
+  });
+});
+
+describe('balanced loudness', () => {
+  const p = (marks: Piece['marks'], n = 8) => balanceDynamics(piece(Array.from({ length: n }, (_, i) => ({ start: i, dur: 1, measure: Math.floor(i / 4) })), 2, { marks }));
+  it('an sf accents only its own note, then the level resumes', () => {
+    const r = p([{ beat: 0, kind: 'dyn', text: 'p' }, { beat: 2, kind: 'dyn', text: 'sf' }]);
+    expect(r.notes[2].vel!).toBeGreaterThan(r.notes[1].vel!);
+    expect(r.notes[3].vel).toBe(r.notes[1].vel);
+  });
+  it('levels rise in even steps and a crescendo stops at its target', () => {
+    const r = p([{ beat: 0, kind: 'dyn', text: 'p' }, { beat: 0, kind: 'wedge', end: 4, cres: true }, { beat: 4, kind: 'dyn', text: 'f' }]);
+    const v = r.notes.map((n) => n.vel!);
+    for (let i = 1; i < 4; i++) expect(v[i]).toBeGreaterThan(v[i - 1]);
+    expect(v[3]).toBeLessThanOrEqual(LEVEL.f);
+    expect(v[4]).toBe(LEVEL.f);
+    expect(LEVEL.ff - LEVEL.f).toBeCloseTo(LEVEL.f - LEVEL.mf, 1);
+  });
+  it('leaves pieces without dynamics (MIDI performances) alone, softens dense chords', () => {
+    const q = piece([{ start: 0, vel: 0.9 }]);
+    expect(balanceDynamics(q)).toBe(q);
+    expect(chordGain(1)).toBe(1);
+    expect(chordGain(6)).toBeLessThan(0.75);
   });
 });

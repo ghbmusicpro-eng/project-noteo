@@ -6,6 +6,7 @@ import { noteName } from '../core/analysis';
 import { parseMidi } from '../core/midi-import';
 import { parseMusicXml, parseMxl } from '../core/musicxml-import';
 import { judgeDynamics, judgePedal } from '../core/expression';
+import { balanceDynamics } from '../core/loudness';
 import { buildPiece, kindOf, type PieceSource } from '../core/import-source';
 import { saveSource, loadSource, deleteSource } from '../io/source-store';
 import { migratePiece, SCHEMA_VERSION, type Piece, type Lang } from '../core/types';
@@ -32,7 +33,7 @@ const IMPORTS_KEY = 'noteo.imports.v1';
 const loadImports = (): Piece[] => {
   try {
     const arr: unknown = JSON.parse(localStorage.getItem(IMPORTS_KEY) || '[]');
-    return Array.isArray(arr) ? arr.map(migratePiece).filter((p): p is Piece => p !== null) : [];
+    return Array.isArray(arr) ? arr.map(migratePiece).filter((p): p is Piece => p !== null).map(balanceDynamics) : [];
   } catch { return []; }
 };
 const saveImports = (p: Piece[]) => { try { localStorage.setItem(IMPORTS_KEY, JSON.stringify(p.map((x) => ({ ...x, musicXml: undefined })))); } catch { /* quota */ } };

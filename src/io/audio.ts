@@ -24,6 +24,7 @@ let voices = 0;
 const MAX_VOICES = 24;
 
 import { expandOrnaments, type OrnNote } from '../core/ornaments';
+import { chordGain } from '../core/loudness';
 import type { Warp } from '../core/tempo';
 import { sampler } from './sampler';
 
@@ -103,6 +104,9 @@ export function playSequence(rawNotes: OrnNote[], bpm: number, onEnd?: () => voi
   const spb = 60 / bpm;
   const notes = expandOrnaments(rawNotes);
   const sorted = [...notes].sort((a, b) => a.start - b.start);
+  // how many notes are struck together, for chord loudness compensation
+  const together = new Map<number, number>();
+  for (const n of sorted) { const k = Math.round(n.start * 50); together.set(k, (together.get(k) ?? 0) + 1); }
   // seconds from the start of playback for a beat, following the rit./accel. curve when there is one
   const w0 = tempo ? tempo.warp.w(tempo.base) : 0;
   const sec = (b: number) => (tempo ? tempo.warp.w(tempo.base + b) - w0 : b) * spb;
@@ -115,7 +119,7 @@ export function playSequence(rawNotes: OrnNote[], bpm: number, onEnd?: () => voi
     const horizon = c.currentTime + 0.4 - t0;
     while (i < sorted.length && sec(sorted[i].start) <= horizon) {
       const n = sorted[i++];
-      playNote(n.midi, t0 + sec(n.start) - c.currentTime, (sec(n.start + n.dur) - sec(n.start)) * (n.len ?? (n.stac ? 0.5 : 1)), n.vel ?? 0.7);
+      playNote(n.midi, t0 + sec(n.start) - c.currentTime, (sec(n.start + n.dur) - sec(n.start)) * (n.len ?? (n.stac ? 0.5 : 1)), (n.vel ?? 0.7) * chordGain(together.get(Math.round(n.start * 50)) ?? 1));
     }
     if (metro) while (sec(nextTick) <= horizon) {
       if (metro.on()) click(t0 + sec(nextTick) - c.currentTime, Math.round((metro.beatOffset + nextTick) / metro.unit) % Math.round(metro.perBar / metro.unit) === 0);

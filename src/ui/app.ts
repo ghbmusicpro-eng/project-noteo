@@ -18,6 +18,7 @@ import { assignFingering, pieceFingering } from '../core/fingering';
 import { renderStaff, resultsMap, perRowFor, rowCountOf, type Layout } from './staff';
 import { EngravedScore } from './engraved';
 import { tempoFader } from './tempo-fader';
+import { levelsScreen } from './levels';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
 import { makeWarp } from '../core/tempo';
@@ -134,7 +135,7 @@ export class App {
     const rp = rankProgress(this.profile);
     const nav = h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './logo.svg', alt: '' }), 'Noteo'),
-      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
+      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['levels', 'nav.levels', () => this.levels()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
         h('button', { class: 'tab' + (active === id ? ' on' : ''), onclick: fn as () => void }, t(k as string)))),
       h('div', { class: 'langs' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'lg' + (getLang() === l ? ' on' : ''), title: { en: 'English', fr: 'Français', es: 'Español' }[l], onclick: () => { if (getLang() === l) return; this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.view?.(); } }, l.toUpperCase()))),
       h('button', { class: 'modebtn' + (this.settings.mode === 'kid' ? ' kid' : ''), title: t('set.mode'), onclick: () => { this.settings.mode = this.settings.mode === 'kid' ? 'adult' : 'kid'; if (this.settings.mode === 'kid') this.settings.showNames = true; this.save(); this.applyMode(); this.view?.(); } }, t('set.mode.' + this.settings.mode)),
@@ -146,6 +147,9 @@ export class App {
   instCatalog: InstrumentInfo[] = [];
   private view: (() => void) | null = null;
   private rankName = (r: RankDef) => t('rank.' + r.id);
+
+  /** Levels prototype: 4 mini-game levels on a small tiered map. */
+  levels() { this.view = () => this.levels(); this.shell('levels', levelsScreen((x) => this.award(x), () => this.levels())); }
 
   private award(xp: number) {
     const r = addXp(this.profile, xp);

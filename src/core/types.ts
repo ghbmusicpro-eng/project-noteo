@@ -58,7 +58,12 @@ export interface TimeChange { beat: number; signature: [number, number]; pickup?
 export interface Rest { id: number; start: number; dur: number; staff: Staff; voice: number; measure: number }
 export interface ValidationIssue { code: 'duration' | 'accidental' | 'range' | 'tie' | 'structure'; message: string; measure?: number; noteId?: number; confidence: number }
 
+/** Bumped when the stored Piece shape changes; older saved imports are migrated by migratePiece. */
+export const SCHEMA_VERSION = 2;
+
 export interface Piece {
+  /** shape version of this object (absent = version 1, before this field existed) */
+  schemaVersion?: number;
   id: string;
   title: string;
   composer: string;
@@ -115,6 +120,22 @@ export const pieceDurationBeats = (p: Piece): number => {
   const last = p.measures[p.measures.length - 1];
   return last ? last.start + last.length : 0;
 };
+
+/**
+ * Brings a saved Piece (e.g. from localStorage) up to SCHEMA_VERSION. Returns null when the object is
+ * too broken to use, so a bad entry cannot crash the app. Never mutates the input.
+ */
+export function migratePiece(x: unknown): Piece | null {
+  const p = x as Piece;
+  if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !Array.isArray(p.notes) || !Array.isArray(p.measures) || !p.measures.length) return null;
+  const notes = p.notes.filter((n) => n && Number.isFinite(n.midi) && Number.isFinite(n.start) && Number.isFinite(n.dur) && n.dur > 0 && (n.staff === 1 || n.staff === 2));
+  notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+  const out: Piece = { ...p, notes, schemaVersion: SCHEMA_VERSION };
+  // v1 -> v2: piece-level key/time are the initial ones; make sure change lists exist
+  if (!out.keyChanges?.length) out.keyChanges = [{ beat: 0, fifths: out.keyFifths ?? 0, mode: out.mode ?? 'major', confidence: 0.5 }];
+  if (!out.timeChanges?.length) out.timeChanges = [{ beat: 0, signature: out.timeSig ?? [4, 4] }];
+  return out;
+}
 
 /** Turns ordered pedal events (down/up/change) into ranges. */
 export function pedalRanges(events: { beat: number; type: 'down' | 'up' | 'change' }[], endBeat: number): { start: number; end: number }[] {

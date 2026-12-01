@@ -1,7 +1,7 @@
 import { neighbour } from './ornaments';
 import { buildTempoMap, tempoWord, type TempoEvent } from './tempo';
 import { unzipSync, strFromU8 } from 'fflate';
-import { pedalRanges } from './types';
+import { pedalRanges, SCHEMA_VERSION } from './types';
 import { validatePiece, pieceConfidence } from './score-data';
 import type { KeyChange, Measure, Mode, Note, Piece, Rest, ScoreMark, Staff, TimeChange } from './types';
 import type { ImportMeta } from './midi-import';
@@ -56,6 +56,7 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
   if (!parts.length) throw new Error('No parts found in this score.');
 
   let keyFifths = 0, mode: Mode = 'major', haveKey = false;
+  let initialKey: { fifths: number; mode: Mode; modeSeen: boolean } | null = null;
   let timeSig: [number, number] = [4, 4], haveTime = false;
   let bpm = 0;
 
@@ -108,6 +109,8 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
             mode = rawMode === 'minor' ? 'minor' : 'major';
             modeSeen = !!rawMode;
             keyChanges.push({ beat: cursor, fifths: keyFifths, mode: (rawMode || 'major') as KeyChange['mode'], confidence: rawMode ? .95 : .65 });
+            // the piece's key is the FIRST signature; later ones are modulations kept in keyChanges
+            if (!haveKey) initialKey = { fifths: keyFifths, mode, modeSeen };
             haveKey = true;
           }
           const time = kid(ch, 'time');
@@ -274,6 +277,7 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
     const pr = (n.start - w.start) / (w.end - w.start);
     n.vel = Math.max(0.15, Math.min(1, (n.vel ?? 0.7) + (w.type === 'crescendo' ? 1 : -1) * 0.3 * pr));
   }
+  if (initialKey) ({ fifths: keyFifths, mode, modeSeen } = initialKey);
   if (!modeSeen) {
     // no <mode>: trust the title, else guess from the lowest note of the first bar (relative-minor tonic = major tonic - 3)
     if (/minor|\bmoll\b|mineur|menor/i.test(title)) mode = 'minor';
@@ -293,6 +297,7 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
     title,
     composer,
     source: 'musicxml',
+    schemaVersion: SCHEMA_VERSION,
     notes,
     measures,
     bpm: Math.round(bpm) || 100,

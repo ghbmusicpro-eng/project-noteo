@@ -5,7 +5,7 @@ import { difficulty, difficultyLabel, keyName, scaleName, scaleNotes } from '../
 import { noteName } from '../core/analysis';
 import { parseMidi } from '../core/midi-import';
 import { parseMusicXml, parseMxl } from '../core/musicxml-import';
-import type { Piece, Lang } from '../core/types';
+import { migratePiece, type Piece, type Lang } from '../core/types';
 import { RANKS, addXp, assistFor, computeRank, gateProgress, masterPiece, newProfile, placementProfile, rankProgress, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
 import { loadProfile, saveProfile, loadSettings, saveSettings, today, type Settings } from '../core/store';
 import { ScaleWarmup } from '../core/warmup';
@@ -24,7 +24,12 @@ import type { ChunkSize } from '../core/chunker';
 import type { EvalReport } from '../core/evaluator';
 
 const IMPORTS_KEY = 'noteo.imports.v1';
-const loadImports = (): Piece[] => { try { return JSON.parse(localStorage.getItem(IMPORTS_KEY) || '[]'); } catch { return []; } };
+const loadImports = (): Piece[] => {
+  try {
+    const arr: unknown = JSON.parse(localStorage.getItem(IMPORTS_KEY) || '[]');
+    return Array.isArray(arr) ? arr.map(migratePiece).filter((p): p is Piece => p !== null) : [];
+  } catch { return []; }
+};
 const saveImports = (p: Piece[]) => { try { localStorage.setItem(IMPORTS_KEY, JSON.stringify(p.map((x) => ({ ...x, musicXml: undefined })))); } catch { /* quota */ } };
 
 export class App {

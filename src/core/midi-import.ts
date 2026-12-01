@@ -1,5 +1,5 @@
 import { Midi } from '@tonejs/midi';
-import { pedalRanges, type Measure, type Mode, type Note, type Piece } from './types';
+import { pedalRanges, SCHEMA_VERSION, type KeyChange, type Measure, type Mode, type Note, type Piece, type TimeChange } from './types';
 import { detectKey, pcToFifths } from './analysis';
 import { buildTimeMap } from './quantize';
 
@@ -58,14 +58,16 @@ export function parseMidi(data: ArrayBuffer | Uint8Array, meta: ImportMeta = {})
   });
   const overallMean = raw.reduce((s, r) => s + r.midi, 0) / raw.length;
   const separatedTracks = tracks.length >= 2 && Math.max(...trackMean) - Math.min(...trackMean) > 8;
-  let dpStaff: Map<object, 1 | 2> | null = null;
+  // Staff per raw note, by index. (A Map keyed by object identity used to be read back with spread
+  // copies, so every lookup missed and the split silently fell back to a middle-C line.)
+  let dpStaff: (1 | 2)[] | null = null;
   if (!separatedTracks) {
-    const prox = raw.map((r) => ({ midi: r.midi, start: snap(r.start) - tmapOrigin, ref: r as object }));
+    const prox = raw.map((r) => ({ midi: r.midi, start: snap(r.start) - tmapOrigin }));
     const res = splitHands(prox);
-    dpStaff = new Map(prox.map((p) => [p.ref, res.get(p) as 1 | 2]));
+    dpStaff = prox.map((p) => res.get(p) ?? (p.midi >= 60 ? 1 : 2));
   }
-  const staffOf = (r: { midi: number; track: number; start: number }): 1 | 2 =>
-    separatedTracks ? (trackMean[r.track] >= overallMean ? 1 : 2) : dpStaff!.get(r) ?? (r.midi >= 60 ? 1 : 2);
+  const staffOf = (r: { midi: number; track: number; ri: number }): 1 | 2 =>
+    separatedTracks ? (trackMean[r.track] >= overallMean ? 1 : 2) : dpStaff![r.ri];
 
   // time signatures -> measures
   const sigs = (midi.header.timeSignatures.length ? midi.header.timeSignatures : [{ ticks: 0, timeSignature: [4, 4] }]).map(
@@ -92,7 +94,7 @@ export function parseMidi(data: ArrayBuffer | Uint8Array, meta: ImportMeta = {})
   };
 
   const notes: Note[] = raw
-    .map((r) => ({ ...r, start: snap(r.start) - tmapOrigin, dur: snapEnd(r.start, r.dur) }))
+    .map((r, ri) => ({ ...r, ri, start: snap(r.start) - tmapOrigin, dur: snapEnd(r.start, r.dur) }))
     .sort((a, b) => a.start - b.start || a.midi - b.midi)
     .map((r, i) => ({ id: i, midi: r.midi, start: r.start, dur: r.dur, staff: staffOf(r), voice: r.track, measure: measureOf(r.start) }));
 
@@ -103,6 +105,15 @@ export function parseMidi(data: ArrayBuffer | Uint8Array, meta: ImportMeta = {})
   const tempo = (midi.header.tempos[0]?.bpm ?? 120) / (tmap ? tmap.quarter : 1);
   const k = midi.header.keySignatures[0];
   const key = k ? keyToFifths(k.key, k.scale) : detectKey(notes);
+  // keep every change, mapped onto the written (quantized) beat grid
+  const toWritten = (ticks: number) => (tmap ? Math.max(0, snap(ticks / ppq) - tmapOrigin) : snap(ticks / ppq));
+  const keyChanges: KeyChange[] = midi.header.keySignatures.length
+    ? midi.header.keySignatures.map((s) => { const kk = keyToFifths(s.key, s.scale); return { beat: toWritten(s.ticks), fifths: kk.fifths, mode: kk.mode, confidence: 0.95 }; })
+    : [{ beat: 0, fifths: key.fifths, mode: key.mode, confidence: 0.6 }];
+  const timeChanges: TimeChange[] = measures
+    .filter((m, i) => i === 0 || m.timeSig[0] !== measures[i - 1].timeSig[0] || m.timeSig[1] !== measures[i - 1].timeSig[1])
+    .map((m) => ({ beat: m.start, signature: m.timeSig }));
+  const absoluteTempo = tmap ? undefined : midi.header.tempos.map((t) => ({ beat: toWritten(t.ticks), bpm: Math.round(t.bpm) }));
 
   return {
     id: meta.id ?? `midi-${(meta.title ?? midi.name ?? 'piece').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
@@ -117,6 +128,10 @@ export function parseMidi(data: ArrayBuffer | Uint8Array, meta: ImportMeta = {})
     timeSig: sigs[0].ts,
     pedals: mergePedals(pedalRanges(pedalEvents, lastM.start + lastM.length)),
     license: meta.license,
+    keyChanges,
+    timeChanges,
+    absoluteTempo: absoluteTempo && absoluteTempo.length > 1 ? absoluteTempo : undefined,
+    schemaVersion: SCHEMA_VERSION,
   };
 }
 

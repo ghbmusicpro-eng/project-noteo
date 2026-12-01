@@ -44,6 +44,29 @@ function corr(a: number[], b: number[]): number {
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
 
+/**
+ * Major or relative minor for a known key signature (a file with <fifths> but no <mode>, e.g. OMR output).
+ * Compares the Krumhansl-Kessler profiles of the two candidate tonics, then lets the bass of the first and
+ * last bars (usually the tonic) tip the balance.
+ */
+export function modeForSignature(notes: Pick<Note, 'midi' | 'dur' | 'measure'>[], fifths: number): Mode {
+  if (!notes.length) return 'major';
+  const hist = new Array(12).fill(0);
+  for (const n of notes) hist[n.midi % 12] += Math.max(0.25, n.dur);
+  const majPc = fifthsToTonicPc(fifths, 'major'), minPc = (majPc + 9) % 12;
+  const rot = (arr: readonly number[], pc: number) => arr.map((_, i) => arr[(i - pc + 12) % 12]);
+  let major = corr(hist, rot(KK_MAJOR, majPc)), minor = corr(hist, rot(KK_MINOR, minPc));
+  const lastBar = Math.max(...notes.map((n) => n.measure));
+  for (const [bar, weight] of [[0, 0.1], [lastBar, 0.15]] as const) {
+    const ns = notes.filter((n) => n.measure === bar);
+    if (!ns.length) continue;
+    const low = Math.min(...ns.map((n) => n.midi)) % 12;
+    if (low === majPc) major += weight;
+    if (low === minPc) minor += weight;
+  }
+  return minor > major ? 'minor' : 'major';
+}
+
 /** Estimate the key from note content (used when a file carries no key signature). */
 export function detectKey(notes: Pick<Note, 'midi' | 'dur'>[]): { fifths: number; mode: Mode } {
   const hist = new Array(12).fill(0);

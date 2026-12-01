@@ -2,6 +2,7 @@ import { neighbour } from './ornaments';
 import { buildTempoMap, tempoWord, type TempoEvent } from './tempo';
 import { unzipSync, strFromU8 } from 'fflate';
 import { pedalRanges, SCHEMA_VERSION } from './types';
+import { modeForSignature } from './analysis';
 import { validatePiece, pieceConfidence } from './score-data';
 import type { KeyChange, Measure, Mode, Note, Piece, Rest, ScoreMark, Staff, TimeChange } from './types';
 import type { ImportMeta } from './midi-import';
@@ -279,16 +280,10 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
   }
   if (initialKey) ({ fifths: keyFifths, mode, modeSeen } = initialKey);
   if (!modeSeen) {
-    // no <mode>: trust the title, else guess from the lowest note of the first bar (relative-minor tonic = major tonic - 3)
+    // no <mode>: trust the title, else analyse the notes (key profiles + bass of first and last bars)
     if (/minor|\bmoll\b|mineur|menor/i.test(title)) mode = 'minor';
-    else if (!/major|\bdur\b|majeur|mayor/i.test(title)) {
-      const first = notes.filter((n) => n.measure === 0);
-      if (first.length) {
-        const low = Math.min(...first.map((n) => n.midi)) % 12;
-        const majTonic = (((keyFifths * 7) % 12) + 12) % 12;
-        if (low === (majTonic + 9) % 12) mode = 'minor';
-      }
-    }
+    else if (/major|\bdur\b|majeur|mayor/i.test(title)) mode = 'major';
+    else mode = modeForSignature(notes, keyFifths);
   }
   for (const w of wedges) marks.push({ beat: w.start, kind: 'wedge', end: w.end, cres: w.type === 'crescendo' });
   const tempoMap = tempoEvents.length ? buildTempoMap(tempoEvents, 4) : undefined;

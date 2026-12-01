@@ -8,6 +8,7 @@ import type { Piece } from './types';
 import { notate, UNITS_PER_QUARTER as U, type WrittenEvent, type WrittenMeasure, type WrittenScore } from './notation';
 
 const TYPE_NAME: Record<number, string> = { 1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: '16th', 32: '32nd', 64: '64th' };
+const DYNAMICS = new Set(['pppp', 'ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'ffff', 'sf', 'sfz', 'sfp', 'fp', 'rfz', 'fz']);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const beatOf = (ts: [number, number]) => {
@@ -82,6 +83,16 @@ function measureXml(m: WrittenMeasure, prev: WrittenMeasure | undefined, piece: 
   let body = attrs.length ? `<attributes>${attrs.join('')}</attributes>` : '';
   // tempo as playback data only: Noteo shows its own tempo control, and a printed mark would crowd bar 1
   if (!prev && piece.bpm) body += `<sound tempo="${Math.round(piece.bpm)}"/>`;
+  // printed text marks and dynamics of this bar (e.g. "⚠ page 19 missing", "dolce", "p")
+  const barStart = piece.measures[m.index]?.start ?? 0, barEnd = barStart + m.length / U;
+  for (const mk of piece.marks ?? []) {
+    if (mk.beat < barStart - 1e-9 || mk.beat >= barEnd - 1e-9 || !mk.text) continue;
+    const off = Math.round((mk.beat - barStart) * U);
+    const dyn = mk.kind === 'dyn' && DYNAMICS.has(mk.text);
+    if (mk.kind !== 'text' && !dyn) continue;
+    const type = dyn ? `<dynamics><${mk.text}/></dynamics>` : `<words>${esc(mk.text)}</words>`;
+    body += `<direction placement="${dyn ? 'below' : 'above'}"><direction-type>${type}</direction-type>${off ? `<offset>${off}</offset>` : ''}<staff>1</staff></direction>`;
+  }
 
   const streams = new Map<string, WrittenEvent[]>();
   for (const e of m.events) {

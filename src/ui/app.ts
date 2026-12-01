@@ -5,6 +5,7 @@ import { difficulty, difficultyLabel, keyName, scaleName, scaleNotes } from '../
 import { noteName } from '../core/analysis';
 import { parseMidi } from '../core/midi-import';
 import { parseMusicXml, parseMxl } from '../core/musicxml-import';
+import { joinOmrParts } from '../core/omr-join';
 import { migratePiece, type Piece, type Lang } from '../core/types';
 import { RANKS, addXp, assistFor, computeRank, gateProgress, masterPiece, newProfile, placementProfile, rankProgress, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
 import { loadProfile, saveProfile, loadSettings, saveSettings, today, type Settings } from '../core/store';
@@ -260,18 +261,44 @@ export class App {
   /** PDF score -> playable piece through Audiveris (desktop app); falls back to just showing the PDF. */
   async importPdf(name: string, data: Uint8Array) {
     const base = name.replace(/\.[^.]+$/, '');
-    const omr = (window as unknown as { noteoDesktop?: { omr?: (b: Uint8Array) => Promise<{ name: string; data: Uint8Array }> } }).noteoDesktop?.omr;
-    if (!omr) { this.openPdf(base, data); return; }
-    this.toast('🎼 ' + t('lib.omr', { name: base }), 'info', 600000);
+    type Part = { sheets: [number, number]; name: string; data: Uint8Array };
+    type Progress = { id: number; phase: 'start' | 'recognition' | 'export'; page: number; total: number };
+    const desk = (window as unknown as { noteoDesktop?: {
+      omr?: (b: Uint8Array) => Promise<{ parts: Part[]; skipped: number[]; total: number }>;
+      omrCancel?: (id: number) => Promise<boolean>;
+      onOmrProgress?: (cb: (p: Progress) => void) => () => void;
+    } }).noteoDesktop;
+    if (!desk?.omr) { this.openPdf(base, data); return; }
+    // progress panel with cancel (the job id arrives with the first progress event)
+    let jobId: number | null = null;
+    const label = h('span', {}, '🎼 ' + t('lib.omr', { name: base }));
+    const fill = h('div', { class: 'omrfill' });
+    const cancel = h('button', { class: 'ghost', onclick: () => { if (jobId !== null) { void desk.omrCancel?.(jobId); cancel.setAttribute('disabled', ''); } } }, t('lib.omrcancel'));
+    const panel = h('div', { class: 'omrpanel', role: 'status' }, label, h('div', { class: 'omrtrack' }, fill), cancel);
+    document.body.append(panel);
+    const off = desk.onOmrProgress?.((p) => {
+      if (jobId === null) jobId = p.id;
+      if (p.id !== jobId || !p.total) return;
+      label.textContent = '🎼 ' + t(p.phase === 'export' ? 'lib.omrrecover' : 'lib.omrpage', { page: p.page, total: p.total });
+      fill.style.width = Math.round((p.page / p.total) * 100) + '%';
+    });
     try {
-      const r = await omr(data);
-      this.toast('✓ ' + base, 'good', 2500);
-      this.importFile(base + '.' + (r.name.split('.').pop() ?? 'mxl'), new Uint8Array(r.data));
-      const bad = this.imports[0]?.suspect;
-      if (bad?.length) this.toast(t('lib.omrbad', { n: bad.length, list: bad.slice(0, 8).map((x) => x + 1).join(', ') }), 'bad', 12000);
+      const r = await desk.omr(data);
+      const parts = r.parts.map((p) => ({ sheets: p.sheets, piece: /\.mxl$/i.test(p.name) ? parseMxl(new Uint8Array(p.data), { title: base }) : parseMusicXml(new TextDecoder().decode(p.data), { title: base }) }));
+      const piece = parts.length === 1 && !r.skipped.length ? parts[0].piece : joinOmrParts(parts, r.skipped);
+      this.addImport(piece, base);
+      const notes: string[] = [];
+      if (r.skipped.length) notes.push(t('lib.omrskip', { list: r.skipped.join(', ') }));
+      const bad = piece.suspect;
+      if (bad?.length) notes.push(t('lib.omrbad', { n: bad.length, list: bad.slice(0, 8).map((x) => x + 1).join(', ') }));
+      if (notes.length) this.toast(notes.join(' '), 'bad', 15000);
     } catch (e) {
       // no silent fallback: say what went wrong (the PDF is not opened as a plain document)
-      this.toast(t('lib.omrfail', { msg: String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') }), 'bad', 15000);
+      const msg = String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+      this.toast(/cancelled/i.test(msg) ? t('lib.omrcancelled') : t('lib.omrfail', { msg }), 'bad', 15000);
+    } finally {
+      off?.();
+      panel.remove();
     }
   }
 
@@ -295,7 +322,12 @@ export class App {
     if (ext === 'mid' || ext === 'midi') piece = parseMidi(data, { title: base });
     else if (ext === 'mxl') piece = parseMxl(data, { title: base });
     else piece = parseMusicXml(new TextDecoder().decode(data), { title: base });
-    piece = { ...piece, id: 'imp-' + Date.now().toString(36), title: piece.title && piece.title !== 'Untitled' ? piece.title : base, musicXml: undefined };
+    this.addImport(piece, base);
+  }
+
+  /** Adds an imported piece to the library (saved) and shows the library. */
+  addImport(parsed: Piece, base: string) {
+    const piece = { ...parsed, id: 'imp-' + Date.now().toString(36), title: parsed.title && parsed.title !== 'Untitled' ? parsed.title : base, musicXml: undefined };
     this.imports = [piece, ...this.imports];
     saveImports(this.imports);
     this.library();

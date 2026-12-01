@@ -169,3 +169,7 @@ html.kid .hint{display:none}
 .tf-fill{position:absolute;left:0;right:0;border-radius:7px;background:linear-gradient(var(--accent),var(--accent2,#c77dff))}
 .tf-fill.down{background:linear-gradient(#4d8dff,#20b2aa)}
 .tf-thumb{position:absolute;left:50%;width:30px;height:18px;border-radius:9px;transform:translate(-50%,-50%);background:#fff;border:2px solid var(--accent);box-shadow:0 2px 6px #0003}
+
+/* old import: re-import hint */
+.legacy{display:flex;gap:8px;align-items:center;margin:6px 0;padding:8px 10px;border-radius:10px;background:#f5a52420;font-size:12px}
+.legacy small{flex:1}

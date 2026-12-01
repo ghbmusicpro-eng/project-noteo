@@ -5,9 +5,10 @@ import { difficulty, difficultyLabel, keyName, scaleName, scaleNotes } from '../
 import { noteName } from '../core/analysis';
 import { parseMidi } from '../core/midi-import';
 import { parseMusicXml, parseMxl } from '../core/musicxml-import';
-import { joinOmrParts } from '../core/omr-join';
-import { repairRhythm } from '../core/rhythm-repair';
-import { migratePiece, type Piece, type Lang } from '../core/types';
+import { judgeDynamics, judgePedal } from '../core/expression';
+import { buildPiece, kindOf, type PieceSource } from '../core/import-source';
+import { saveSource, loadSource, deleteSource } from '../io/source-store';
+import { migratePiece, SCHEMA_VERSION, type Piece, type Lang } from '../core/types';
 import { RANKS, addXp, assistFor, computeRank, gateProgress, masterPiece, newProfile, placementProfile, rankProgress, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
 import { loadProfile, saveProfile, loadSettings, saveSettings, today, type Settings } from '../core/store';
 import { ScaleWarmup } from '../core/warmup';
@@ -80,6 +81,8 @@ export class App {
     void this.applyInstrument(this.settings.instrument, false);
     void this.inputs.setKind(this.settings.input, this.settings.midiDeviceId);
     this.settings.onboarded ? this.home() : this.onboarding();
+    // rebuild older imports from their kept original files (new notation features), in the background
+    void this.upgradeImports();
   }
 
   // ---------------------------------------------------------------- instruments
@@ -254,7 +257,11 @@ export class App {
       h('div', { class: 'row between' }, h('h2', {}, t('lib.title')), h('button', { class: 'primary', onclick: () => file.click() }, '＋ ' + t('lib.import'))),
       file, h('p', { class: 'dim' }, t('lib.import.hint')), err,
       h('h3', {}, t('lib.mine')),
-      this.imports.length ? h('div', { class: 'cards' }, ...this.imports.map((p) => h('div', {}, this.pieceCard(p), h('button', { class: 'ghost', onclick: () => { this.imports = this.imports.filter((x) => x.id !== p.id); saveImports(this.imports); this.library(); } }, t('lib.remove'))))) : h('p', { class: 'dim' }, t('lib.empty')),
+      this.imports.length ? h('div', { class: 'cards' }, ...this.imports.map((p) => h('div', {},
+        this.pieceCard(p),
+        // imported before the original file was kept: offer to re-import it (same piece, progress kept)
+        this.legacy.has(p.id) ? h('div', { class: 'legacy' }, h('small', {}, t('lib.legacy')), h('button', { class: 'pill', onclick: () => this.reimportPick(p) }, '↻ ' + t('lib.reimport'))) : '',
+        h('button', { class: 'ghost', onclick: () => { this.imports = this.imports.filter((x) => x.id !== p.id); saveImports(this.imports); void deleteSource(p.id); this.library(); } }, t('lib.remove'))))) : h('p', { class: 'dim' }, t('lib.empty')),
       h('h3', {}, t('lib.builtin')),
       h('div', { class: 'cards' }, ...LIBRARY.map((p) => this.pieceCard(p))));
     this.shell('library', body);
@@ -286,11 +293,11 @@ export class App {
     });
     try {
       const r = await desk.omr(data);
-      const parts = r.parts.map((p) => ({ sheets: p.sheets, piece: /\.mxl$/i.test(p.name) ? parseMxl(new Uint8Array(p.data), { title: base }) : parseMusicXml(new TextDecoder().decode(p.data), { title: base }) }));
-      const joined = parts.length === 1 && !r.skipped.length ? parts[0].piece : joinOmrParts(parts, r.skipped);
-      // recognition errors in rhythm (missed beams, tuplets, dots): rescale faulty voices to fill their bars
-      const { piece, repaired } = repairRhythm(joined);
-      this.addImport(piece, base);
+      // the recognised pages are kept as the source, so the piece can be rebuilt as the importers improve
+      const src: PieceSource = { kind: 'pdf', name, parts: r.parts.map((p) => ({ sheets: p.sheets, name: p.name, data: new Uint8Array(p.data) })), skipped: r.skipped };
+      // includes repair of recognition errors in rhythm (missed beams, tuplets, dots)
+      const { piece: built, repaired } = buildPiece(src, base);
+      const piece = this.addImport(built, base, src);
       const notes: string[] = [];
       if (r.skipped.length) notes.push(t('lib.omrskip', { list: r.skipped.join(', ') }));
       if (repaired.length) notes.push(t('lib.omrfixed', { n: repaired.length }));
@@ -321,22 +328,64 @@ export class App {
 
   importFile(name: string, data: Uint8Array) {
     const base = name.replace(/\.[^.]+$/, '');
-    const ext = name.split('.').pop()!.toLowerCase();
-    let piece: Piece;
-    if (ext === 'pdf') { this.openPdf(base, data); return; }
-    if (ext === 'mid' || ext === 'midi') piece = parseMidi(data, { title: base });
-    else if (ext === 'mxl') piece = parseMxl(data, { title: base });
-    else piece = parseMusicXml(new TextDecoder().decode(data), { title: base });
-    this.addImport(piece, base);
+    if (/\.pdf$/i.test(name)) { this.openPdf(base, data); return; }
+    const src: PieceSource = { kind: kindOf(name) ?? 'xml', name, data };
+    this.addImport(buildPiece(src, base).piece, base, src);
   }
 
-  /** Adds an imported piece to the library (saved) and shows the library. */
-  addImport(parsed: Piece, base: string) {
+  /** Adds an imported piece to the library (saved, with its original file) and shows the library. */
+  addImport(parsed: Piece, base: string, src?: PieceSource): Piece {
     const piece = { ...parsed, id: 'imp-' + Date.now().toString(36), title: parsed.title && parsed.title !== 'Untitled' ? parsed.title : base, musicXml: undefined };
     this.imports = [piece, ...this.imports];
     saveImports(this.imports);
+    if (src) void saveSource(piece.id, src);
     this.library();
     this.toast(`✓ ${piece.title}`, 'good');
+    return piece;
+  }
+
+  /** Imports saved before the original file was kept (they cannot be rebuilt automatically). */
+  legacy = new Set<string>();
+
+  /**
+   * Rebuilds saved imports that predate the current importers from their kept original file, so they
+   * gain the new notation (dynamics, pedal, clefs, rhythm repair). Id and title stay: progress is kept.
+   */
+  async upgradeImports() {
+    let changed = false;
+    for (const p of [...this.imports]) {
+      if ((p.schemaVersion ?? 1) >= SCHEMA_VERSION) continue;
+      const src = await loadSource(p.id);
+      if (!src) { this.legacy.add(p.id); continue; }
+      try {
+        const fresh = buildPiece(src, p.title).piece;
+        this.imports = this.imports.map((x) => (x.id === p.id ? { ...fresh, id: p.id, title: p.title, musicXml: undefined } : x));
+        changed = true;
+      } catch { this.legacy.add(p.id); }
+    }
+    if (changed) saveImports(this.imports);
+    if (changed || this.legacy.size) this.view?.();
+  }
+
+  /** Re-import an old piece from its file: same id (progress kept), new notation, original file kept. */
+  reimportPick(p: Piece) {
+    const input = h('input', { type: 'file', accept: '.mid,.midi,.xml,.musicxml,.mxl', onchange: async (e: Event) => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (!f) return;
+      try {
+        const kind = kindOf(f.name);
+        if (!kind) throw new Error(t('lib.reimportType'));
+        const src: PieceSource = { kind, name: f.name, data: new Uint8Array(await f.arrayBuffer()) };
+        const fresh = buildPiece(src, p.title).piece;
+        this.imports = this.imports.map((x) => (x.id === p.id ? { ...fresh, id: p.id, title: p.title, musicXml: undefined } : x));
+        saveImports(this.imports);
+        await saveSource(p.id, src);
+        this.legacy.delete(p.id);
+        this.library();
+        this.toast(`✓ ${p.title}`, 'good');
+      } catch (ex) { this.toast(t('lib.error', { msg: (ex as Error).message }), 'bad', 6000); }
+    } });
+    input.click();
   }
 
   // ---------------------------------------------------------------- piece intro
@@ -430,7 +479,7 @@ export class App {
     let expectedNow = new Set<number>();
     let playhead: number | null = null;
     let running = false;
-    let playedEvents: { midi: number; time: number }[] = [];
+    let playedEvents: { midi: number; time: number; velocity?: number }[] = [];
     let t0 = 0;
     let wait: ReturnType<PracticeSession['makeWait']> | null = null;
     let showHandsAt: (beat: number, play: boolean) => void = () => undefined;
@@ -568,6 +617,14 @@ export class App {
     const finishAttempt = (report: EvalReport) => {
       running = false; playhead = null; expectedNow = new Set(); piano.clear();
       results = resultsMap(report.results);
+      if (report.results.length) {
+        // expression: dynamics (relative loudness of sections) and pedal marks, when the input can tell
+        const reg0 = ps.region;
+        report.expression = {
+          dynamics: judgeDynamics(piece, report.results),
+          pedal: this.settings.input === 'mic' ? null : judgePedal(piece, pedalEvents, { bpm: ps.bpm, t0, regionStartBeat: reg0.startBeat, regionEndBeat: reg0.endBeat }),
+        };
+      }
       const out = ps.submit(report);
       const reg = ps.region;
       const tempoPct = ps.bpm / Math.max(1, ps.targetBpm);
@@ -581,13 +638,17 @@ export class App {
         const vars = { m: piece.measures[f.measure].number, b: (Math.round(f.beatInMeasure * 100) / 100 + 1).toString(), note: nm, got: f.playedMidi !== undefined ? noteName(f.playedMidi % 12, piece.keyFifths) : '', ms: Math.round(Math.abs(f.deltaMs ?? 0)) };
         lines.push(t('fb.' + f.kind, vars));
       }
+      for (const f of report.expression?.dynamics?.faults.slice(0, 2) ?? []) lines.push(t(f.issue === 'louder' ? 'fb.dynLouder' : 'fb.dynSofter', { m: piece.measures[f.measure].number, lvl: f.level, than: f.than }));
+      for (const f of report.expression?.pedal?.faults.slice(0, 2) ?? []) lines.push(t(f.issue === 'missing' ? 'fb.pedalMissing' : 'fb.pedalChange', { m: piece.measures[f.measure].number }));
       if (report.extras.length) lines.push(t('fb.extra', { n: report.extras.length }));
       if (report.trend !== 'steady') lines.push(t('fb.' + report.trend));
       const head = report.passed && report.faults.length === 0 ? t('res.perfect') : report.passed ? t('res.passed') : t('res.failed');
       const loopMsg = t('loop.' + out.message);
       const pct = (x: number) => Math.round(x * 100) + '%';
       fb.replaceChildren(
-        h('div', { class: 'scores' }, h('div', {}, h('small', {}, t('res.pitch')), h('b', {}, pct(report.pitchAccuracy))), h('div', {}, h('small', {}, t('res.rhythm')), h('b', {}, pct(report.rhythmScore))), h('div', {}, h('small', {}, t('res.overall')), h('b', {}, pct(report.overall))), h('div', { class: 'xp' }, t('res.xp', { n: xp }))),
+        h('div', { class: 'scores' }, h('div', {}, h('small', {}, t('res.pitch')), h('b', {}, pct(report.pitchAccuracy))), h('div', {}, h('small', {}, t('res.rhythm')), h('b', {}, pct(report.rhythmScore))),
+          ...(report.expression?.dynamics ? [h('div', {}, h('small', {}, t('res.dyn')), h('b', {}, pct(report.expression.dynamics.score)))] : []),
+          ...(report.expression?.pedal ? [h('div', {}, h('small', {}, t('res.pedal')), h('b', {}, pct(report.expression.pedal.score)))] : []), h('div', {}, h('small', {}, t('res.overall')), h('b', {}, pct(report.overall))), h('div', { class: 'xp' }, t('res.xp', { n: xp }))),
         h('p', { class: report.passed ? 'good' : 'bad' }, head + ' ' + loopMsg),
         h('ul', {}, ...lines.map((l) => h('li', {}, l))),
         h('p', { class: 'focus' }, out.focusStarted ? '🔁 ' + t('fb.focus', { a: piece.measures[out.focusStarted.firstMeasure].number, b: piece.measures[out.focusStarted.lastMeasure].number }) : ''));
@@ -619,7 +680,7 @@ export class App {
       stopSpeaking();
       const reg = ps.region;
       results = undefined; fb.textContent = '';
-      running = true; playedEvents = [];
+      running = true; playedEvents = []; pedalEvents = [{ time: performance.now(), down: pedalNow }];
       const spb = 60000 / ps.bpm;
       const unit = 4 / piece.timeSig[1];
       const beatsPerBar = piece.measures[0].length;
@@ -705,7 +766,7 @@ export class App {
     showIdle = () => showHandsAt(ps.region.startBeat - 1e-3, false);
     const offUp = this.inputs.onOff((m) => piano.release(m));
     this.cleanup.push(offUp);
-    const off = this.inputs.on((m, time) => {
+    const off = this.inputs.on((m, time, vel) => {
       piano.press(m);
       if (!running) return;
       if (wait) {
@@ -720,8 +781,13 @@ export class App {
         }
         return;
       }
-      playedEvents.push({ midi: m, time });
+      playedEvents.push({ midi: m, time, velocity: vel });
     });
+    // sustain pedal during the attempt (MIDI CC64, or the space bar), for judging the pedal marks
+    let pedalNow = false;
+    let pedalEvents: { time: number; down: boolean }[] = [];
+    const offPedal = this.inputs.onPedal((d) => { pedalNow = d; if (running) pedalEvents.push({ time: performance.now(), down: d }); });
+    this.cleanup.push(offPedal);
 
     canvas.addEventListener('click', (e) => {
       if (running || !layout) return;

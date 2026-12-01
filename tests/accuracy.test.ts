@@ -6,7 +6,10 @@ import { dueNoteIds } from '../src/core/due';
 import { computeClefs } from '../src/core/notation';
 import { writtenToMusicXml } from '../src/core/notation-musicxml';
 import { factorAt, positionOf } from '../src/ui/tempo-fader';
-import type { Note, Piece } from '../src/core/types';
+import { SCHEMA_VERSION, type Note, type Piece } from '../src/core/types';
+import { judgeDynamics, judgePedal } from '../src/core/expression';
+import { evaluate, PRESETS } from '../src/core/evaluator';
+import { buildPiece, kindOf } from '../src/core/import-source';
 
 const piece = (notes: Partial<Note>[], bars = 2, over: Partial<Piece> = {}): Piece => ({
   id: 't', title: 't', composer: '', source: 'musicxml', bpm: 100, keyFifths: 0, mode: 'major', timeSig: [4, 4],
@@ -90,6 +93,10 @@ describe('notes lit as "play now"', () => {
   it('lights only the due note, not every note of that pitch', () => {
     expect([...dueNoteIds(p, new Set([64]), { startBeat: 0, endBeat: 4 }, null)]).toEqual([0]);
     expect([...dueNoteIds(p, new Set([64]), { startBeat: 0, endBeat: 8 }, 2.1)]).toEqual([1]);
+    // a held note stops being "play now" half a beat after it was struck
+    const held = piece([{ midi: 48, start: 0, dur: 4 }]);
+    expect(dueNoteIds(held, new Set([48]), null, 0.2).size).toBe(1);
+    expect(dueNoteIds(held, new Set([48]), null, 2).size).toBe(0);
     expect([...dueNoteIds(p, new Set([64]), { startBeat: 0, endBeat: 4 }, null, new Map([[0, 'perfect']]))]).toEqual([1]);
   });
 });
@@ -146,5 +153,52 @@ describe('tempo fader', () => {
     expect(factorAt(-1)).toBe(0.25);
     expect(positionOf(0.5)).toBeCloseTo(-0.5);
     expect(positionOf(factorAt(0.3))).toBeCloseTo(0.3);
+  });
+});
+
+describe('judging expression', () => {
+  const bars4 = (marks: Piece['marks'], pedals?: Piece['pedals']) => piece(
+    Array.from({ length: 16 }, (_, i) => ({ start: i, dur: 1, measure: Math.floor(i / 4), midi: 60 + (i % 3) })), 4, { marks, pedals });
+  const res = (p: Piece, vel: (i: number) => number) => p.notes.map((note, i) => ({ note, status: 'perfect' as const, deltaMs: 0, playedMidi: note.midi, velocity: vel(i) }));
+  it('rewards playing the f passage louder than the p passage (relative, any keyboard)', () => {
+    const p = bars4([{ beat: 0, kind: 'dyn', text: 'p' }, { beat: 8, kind: 'dyn', text: 'f' }]);
+    expect(judgeDynamics(p, res(p, (i) => (i < 8 ? 0.4 : 0.8)))!.score).toBe(1);
+    const bad = judgeDynamics(p, res(p, () => 0.6 + Math.random() * 0.001))!;
+    expect(bad).toBeNull(); // no velocity information (all equal): not judged
+    const wrong = judgeDynamics(p, res(p, (i) => (i < 8 ? 0.8 : 0.4)))!;
+    expect(wrong.score).toBe(0);
+    expect(wrong.faults[0]).toMatchObject({ measure: 2, level: 'f', issue: 'louder', than: 'p' });
+  });
+  it('checks the pedal is held over marked ranges and changed between them', () => {
+    const p = bars4(undefined, [{ start: 0, end: 4 }, { start: 4, end: 8 }]);
+    const o = { bpm: 60, t0: 0, regionStartBeat: 0, regionEndBeat: 16 }; // 1 beat = 1000 ms
+    const good = judgePedal(p, [{ time: 0, down: true }, { time: 3900, down: false }, { time: 4050, down: true }, { time: 8000, down: false }], o)!;
+    expect(good.score).toBeCloseTo(1, 1);
+    expect(good.faults).toEqual([]);
+    const held = judgePedal(p, [{ time: 0, down: true }], o)!;
+    expect(held.faults.map((f) => f.issue)).toEqual(['change']);
+    const none = judgePedal(p, [], o)!;
+    expect(none.score).toBe(0);
+    expect(none.faults.every((f) => f.issue === 'missing')).toBe(true);
+  });
+  it('does not count tremolo repeats or grace notes as extra notes', () => {
+    const p = piece([{ midi: 64, start: 0, dur: 2, trem: 3 }, { midi: 67, start: 2, dur: 1, grace: [65] }]);
+    const o = { bpm: 60, t0: 0, regionStartBeat: 0, regionEndBeat: 4, preset: PRESETS.rookie };
+    const played = [0, 250, 500, 750, 1000, 1250].map((time) => ({ midi: 64, time })).concat([{ midi: 65, time: 1850 }, { midi: 67, time: 2000 }]);
+    const r = evaluate(p, played, o);
+    expect(r.extras).toEqual([]);
+    expect(r.pitchAccuracy).toBe(1);
+  });
+});
+
+describe('rebuilding a piece from its kept original file', () => {
+  it('gives the same piece as the import', () => {
+    const data = new TextEncoder().encode(xml([full, full]));
+    const a = buildPiece({ kind: 'xml', name: 'x.xml', data }, 'X').piece;
+    expect(a.notes.length).toBe(2);
+    expect(a.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(kindOf('song.MID')).toBe('midi');
+    expect(kindOf('a.musicxml')).toBe('xml');
+    expect(kindOf('a.pdf')).toBeUndefined();
   });
 });

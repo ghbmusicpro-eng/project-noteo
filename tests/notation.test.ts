@@ -69,7 +69,7 @@ describe('saved pieces migration', () => {
   it('upgrades v1 pieces and drops broken ones', () => {
     const v1 = piece([{ start: 1 }, { start: 0 }]);
     const up = migratePiece(v1)!;
-    expect(up.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(up.schemaVersion).toBe(1); // marked old, so it gets rebuilt from its source
     expect(up.notes.map((n) => n.start)).toEqual([0, 1]);
     expect(up.keyChanges![0].fifths).toBe(0);
     expect(migratePiece({ id: 'x' })).toBeNull();

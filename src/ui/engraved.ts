@@ -116,7 +116,8 @@ export class EngravedScore {
       const st = s.results?.get(n.id);
       for (const g of els) {
         for (const k of STATUS) g.classList.toggle('st-' + k, st === k);
-        g.classList.toggle('expect', due.has(n.id));
+        // only the head that is struck, not its tied continuation in the next bar
+        g.classList.toggle('expect', due.has(n.id) && g.id.endsWith('-0'));
         g.classList.toggle('dim', s.hand !== undefined && s.hand !== 'both' && n.staff !== s.hand);
       }
     }

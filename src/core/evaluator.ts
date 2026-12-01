@@ -46,6 +46,8 @@ export interface NoteResult {
   /** played minus expected, in ms (positive = late) */
   deltaMs: number | null;
   playedMidi?: number;
+  /** key velocity of the matching played note (0..1), when the input reports it */
+  velocity?: number;
 }
 
 export interface Fault {
@@ -70,6 +72,8 @@ export interface EvalReport {
   faults: Fault[];
   faultMeasures: number[];
   passed: boolean;
+  /** dynamics and pedal, filled in by the practice screen (see core/expression.ts) */
+  expression?: import('./expression').ExpressionReport;
 }
 
 export function expectedTime(note: Note, o: Pick<EvalOptions, 'bpm' | 't0' | 'regionStartBeat'>): number {
@@ -102,6 +106,7 @@ export function evaluate(piece: Piece, played: PlayedEvent[], o: EvalOptions): E
         note,
         deltaMs: delta,
         playedMidi: note.midi,
+        velocity: events[best].velocity,
         status: ad <= o.preset.tol.perfect ? 'perfect' : ad <= o.preset.tol.good ? 'good' : delta < 0 ? 'early' : 'late',
       };
     }
@@ -120,6 +125,17 @@ export function evaluate(piece: Piece, played: PlayedEvent[], o: EvalOptions): E
       used[best] = true;
       results[i] = { note, status: 'wrong', deltaMs: events[best].time - et, playedMidi: events[best].midi };
     }
+  });
+  // notes an ornament asks for are not mistakes: tremolo repeats, trill/mordent/turn neighbours,
+  // grace notes just before the main note
+  const msPerBeat = 60000 / o.bpm;
+  expected.forEach((note) => {
+    const ornament = note.trem || note.trill || note.mord || note.turn || note.grace?.length;
+    if (!ornament) return;
+    const et = expectedTime(note, o);
+    const allowed = new Set([note.midi, note.upper, note.lower, ...(note.grace ?? [])].filter((x): x is number => typeof x === 'number'));
+    const from = et - (note.grace?.length ? Math.min(400, msPerBeat) : win), to = et + note.dur * msPerBeat;
+    events.forEach((e, j) => { if (!used[j] && allowed.has(e.midi) && e.time >= from && e.time <= to) used[j] = true; });
   });
   const extras = events.filter((_, j) => !used[j] && events[j].time >= o.t0 - win);
 

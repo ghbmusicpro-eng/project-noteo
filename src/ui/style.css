@@ -173,3 +173,12 @@ html.kid .hint{display:none}
 /* old import: re-import hint */
 .legacy{display:flex;gap:8px;align-items:center;margin:6px 0;padding:8px 10px;border-radius:10px;background:#f5a52420;font-size:12px}
 .legacy small{flex:1}
+
+/* === New design: "practice room" (light, ink, metronome orange). The score (.staffwrap) keeps its own look. === */
+html:not(.kid){--bg:#ECEEE8;--bg2:#E3E6DE;--panel:#FFFFFF;--panel2:#F4F5F1;--ink:#15171A;--dim:#5B6067;--accent:#C93C0E;--accent2:#E0571F;--border:#D9DCD3;--shadow:0 10px 24px -16px rgba(21,23,26,.45);--radius:18px}
+button{transition:transform .22s cubic-bezier(.3,1.6,.5,1),box-shadow .22s,background-color .18s,filter .15s}
+button:not([disabled]):hover{filter:none;transform:translateY(-2px);box-shadow:0 8px 18px -10px rgba(21,23,26,.45)}
+button:not([disabled]):active{transform:translateY(1px) scale(.96);box-shadow:none;transition-duration:.08s}
+html:not(.kid) button.primary{background:var(--accent);box-shadow:0 6px 16px -8px rgba(201,60,14,.6)}
+html:not(.kid) button.primary:hover{background:#A9320B}
+@media (prefers-reduced-motion:reduce){button{transition:none}}

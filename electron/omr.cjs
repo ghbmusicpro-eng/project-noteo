@@ -158,9 +158,20 @@ async function convertPdf(bytes, { exe = findAudiveris(), job = {}, progress = (
     throw e;
   } finally {
     clearTimeout(overall);
-    job.log.end();
-    // keep the folder (book, pages, log) when something went wrong, for diagnosis
-    if (ok) fs.rmSync(dir, { recursive: true, force: true });
+    // the log must be closed before its folder can be removed (Windows keeps open files locked)
+    await new Promise((resolve) => job.log.end(resolve));
+    // keep the folder (book, pages, log) when something went wrong, for diagnosis. Cleaning up is
+    // best effort: a file still locked (Java may linger a moment) must never cancel a good import.
+    if (ok) removeLater(dir);
+  }
+}
+
+/** Removes a folder, retrying while Windows still holds a lock; never throws. */
+function removeLater(dir, attempt = 0) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  } catch {
+    if (attempt < 5) setTimeout(() => removeLater(dir, attempt + 1), 2000);
   }
 }
 

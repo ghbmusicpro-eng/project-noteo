@@ -2,6 +2,7 @@ import { Midi } from '@tonejs/midi';
 import { pedalRanges, SCHEMA_VERSION, type KeyChange, type Measure, type Mode, type Note, type Piece, type TimeChange } from './types';
 import { detectKey, pcToFifths } from './analysis';
 import { buildTimeMap } from './quantize';
+import { inferDynamics } from './dynamics';
 
 export interface ImportMeta {
   id?: string;
@@ -38,9 +39,9 @@ export function parseMidi(data: ArrayBuffer | Uint8Array, meta: ImportMeta = {})
   const tracks = midi.tracks.filter((t) => t.notes.length > 0 && !t.instrument.percussion && t.channel !== 9);
   if (!tracks.length) throw new Error('No playable notes found in this MIDI file.');
 
-  const raw: { midi: number; start: number; dur: number; track: number }[] = [];
+  const raw: { midi: number; start: number; dur: number; track: number; vel: number }[] = [];
   tracks.forEach((t, ti) => {
-    for (const n of t.notes) raw.push({ midi: n.midi, start: n.ticks / ppq, dur: n.durationTicks / ppq, track: ti });
+    for (const n of t.notes) raw.push({ midi: n.midi, start: n.ticks / ppq, dur: n.durationTicks / ppq, track: ti, vel: n.velocity });
   });
 
   const quantized = looksQuantized(raw.map((r) => r.start));
@@ -96,7 +97,7 @@ export function parseMidi(data: ArrayBuffer | Uint8Array, meta: ImportMeta = {})
   const notes: Note[] = raw
     .map((r, ri) => ({ ...r, ri, start: snap(r.start) - tmapOrigin, dur: snapEnd(r.start, r.dur) }))
     .sort((a, b) => a.start - b.start || a.midi - b.midi)
-    .map((r, i) => ({ id: i, midi: r.midi, start: r.start, dur: r.dur, staff: staffOf(r), voice: r.track, measure: measureOf(r.start) }));
+    .map((r, i) => ({ id: i, midi: r.midi, start: r.start, dur: r.dur, staff: staffOf(r), voice: r.track, measure: measureOf(r.start), vel: r.vel }));
 
   const pedalEvents: { beat: number; type: 'down' | 'up' }[] = [];
   const pedalTrack = midi.tracks.find((t) => (t.controlChanges[64]?.length ?? 0) > 0);
@@ -127,6 +128,7 @@ export function parseMidi(data: ArrayBuffer | Uint8Array, meta: ImportMeta = {})
     mode: key.mode,
     timeSig: sigs[0].ts,
     pedals: mergePedals(pedalRanges(pedalEvents, lastM.start + lastM.length)),
+    marks: (() => { const d = inferDynamics(notes, measures); return d.length ? d : undefined; })(),
     license: meta.license,
     keyChanges,
     timeChanges,

@@ -1,5 +1,6 @@
 import { stemUp, stemTip, beamLine, beamBeatLength, displacedHeads } from '../core/engrave';
 import type { Piece, Note } from '../core/types';
+import { dueNoteIds } from '../core/due';
 import type { NoteResult, NoteStatus } from '../core/evaluator';
 
 // Conventional engraving glyphs come from Bravura (SMuFL), bundled under the SIL OFL.
@@ -147,6 +148,8 @@ export function renderStaff(canvas: HTMLCanvasElement, piece: Piece, o: StaffOpt
   const paper = css.getPropertyValue('--paper').trim() || '#f6f3ea';
   const fifths = piece.keyFifths;
   const names = fifths < 0 ? NAMES_FLAT : NAMES_SHARP;
+  // only the notes due now, not every note sharing an expected pitch
+  const due = dueNoteIds(piece, o.expectedNow, o.highlight, o.playhead, o.results);
   const layout: Layout = { height: H, totalHeight: total, rowH, headerH, perRow: per, rowsTotal, rowStart, rowCount, measureRects: [], glyphs: [] };
   const bravura = (px: number) => `${px}px Bravura`;
   const text = (s: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left') => {
@@ -272,7 +275,7 @@ export function renderStaff(canvas: HTMLCanvasElement, piece: Piece, o: StaffOpt
       const y = base - pos * (sp / 2);
       const x0n = xAtBeat(n.start), dxn = dxOf.get(n) ?? 0, x = x0n + dxn;
       const st = o.results?.get(n.id);
-      const color = st ? STATUS_COLOR[st] : o.expectedNow?.has(n.midi) ? accent : o.colorNotes ? KID_COLORS[s.step] : ink;
+      const color = st ? STATUS_COLOR[st] : due.has(n.id) ? accent : o.colorNotes ? KID_COLORS[s.step] : ink;
       const headW = sp * 1.18;
       // ledger lines
       c.strokeStyle = ink; c.lineWidth = Math.max(1, sp / 9);

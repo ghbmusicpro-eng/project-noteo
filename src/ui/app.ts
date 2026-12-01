@@ -6,6 +6,7 @@ import { noteName } from '../core/analysis';
 import { parseMidi } from '../core/midi-import';
 import { parseMusicXml, parseMxl } from '../core/musicxml-import';
 import { joinOmrParts } from '../core/omr-join';
+import { repairRhythm } from '../core/rhythm-repair';
 import { migratePiece, type Piece, type Lang } from '../core/types';
 import { RANKS, addXp, assistFor, computeRank, gateProgress, masterPiece, newProfile, placementProfile, rankProgress, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
 import { loadProfile, saveProfile, loadSettings, saveSettings, today, type Settings } from '../core/store';
@@ -14,6 +15,7 @@ import { PianoView, type HandPress } from './keyboard';
 import { assignFingering, pieceFingering } from '../core/fingering';
 import { renderStaff, resultsMap, perRowFor, rowCountOf, type Layout } from './staff';
 import { EngravedScore } from './engraved';
+import { tempoFader } from './tempo-fader';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
 import { makeWarp } from '../core/tempo';
@@ -285,10 +287,13 @@ export class App {
     try {
       const r = await desk.omr(data);
       const parts = r.parts.map((p) => ({ sheets: p.sheets, piece: /\.mxl$/i.test(p.name) ? parseMxl(new Uint8Array(p.data), { title: base }) : parseMusicXml(new TextDecoder().decode(p.data), { title: base }) }));
-      const piece = parts.length === 1 && !r.skipped.length ? parts[0].piece : joinOmrParts(parts, r.skipped);
+      const joined = parts.length === 1 && !r.skipped.length ? parts[0].piece : joinOmrParts(parts, r.skipped);
+      // recognition errors in rhythm (missed beams, tuplets, dots): rescale faulty voices to fill their bars
+      const { piece, repaired } = repairRhythm(joined);
       this.addImport(piece, base);
       const notes: string[] = [];
       if (r.skipped.length) notes.push(t('lib.omrskip', { list: r.skipped.join(', ') }));
+      if (repaired.length) notes.push(t('lib.omrfixed', { n: repaired.length }));
       const bad = piece.suspect;
       if (bad?.length) notes.push(t('lib.omrbad', { n: bad.length, list: bad.slice(0, 8).map((x) => x + 1).join(', ') }));
       if (notes.length) this.toast(notes.join(' '), 'bad', 15000);
@@ -453,16 +458,17 @@ export class App {
     const planEl = h('div', { class: 'plan' });
     const sizeBar = h('div', { class: 'row' });
     const bpmLabel = h('b', {});
-    const bpmInput = h('input', { type: 'range', min: 30, max: 220, value: ps.targetBpm, class: 'tempoRange',
-      oninput: (e: Event) => {
-        const v = +(e.target as HTMLInputElement).value;
-        if (!running && listening === 'none') { ps.setBpm(v); refresh(); } else bpmLabel.textContent = `${v} BPM`;
-      },
-      onchange: (e: Event) => {
-        const v = +(e.target as HTMLInputElement).value;
+    // vertical fader: the piece's own tempo at the centre, up = faster, down = slower
+    const fader = tempoFader({
+      original: piece.bpm, value: ps.targetBpm, originalText: t('prac.original'),
+      label: (b, pct) => `${b} BPM · ${pct}%`,
+      onInput: (v) => { if (!running && listening === 'none') { ps.setBpm(v); refresh(); } },
+      onChange: (v) => {
         if (listening !== 'none') { ps.setBpm(v); refresh(); retimeListen(); }
         else if (running) { stop(); ps.setBpm(v); refresh(); setTimeout(() => start(), 60); }
-      } });
+      },
+    });
+    const bpmInput = fader.el;
     const METRO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8l-2.2-16h-3.6z"/><path d="M12 15l5-8"/><circle cx="17.3" cy="6.6" r="1.1" fill="currentColor"/></svg>';
     const tempoPop = h('div', { class: 'tempopop hidden' });
     const tempoBtn = h('button', { class: 'metrobtn', title: t('prac.tempoBtn'), onclick: (e: Event) => { e.stopPropagation(); const open = tempoPop.classList.toggle('hidden') === false; tempoBtn.classList.toggle('on', open); } });

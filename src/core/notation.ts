@@ -62,7 +62,66 @@ export interface WrittenMeasure {
   timeSig: [number, number];
   keyFifths: number;
   length: number; // units
+  /** clef of each staff in this bar, as sign + line: G2 treble, F4 bass, C3 alto, C4 tenor, C1 soprano, F3 baritone */
+  clefs: [string, string];
   events: WrittenEvent[];
+}
+
+const VALID_CLEF = /^(G[12]|F[345]|C[1-5])$/;
+
+/**
+ * Clef of each staff, bar by bar.
+ *  - The source's clefs win (MusicXML/OMR: Note.clef marks a clef printed in that bar), so alto,
+ *    tenor (cello, bassoon, trombone) and other C clefs come through.
+ *  - Without source clefs (MIDI), the clef follows the register with hysteresis: the lower staff
+ *    switches to treble only when its notes stay high for at least two bars (and back to bass when
+ *    they come down), the upper staff likewise switches to bass for low passages. This avoids
+ *    a forest of ledger lines without flip-flopping on every bar.
+ */
+export function computeClefs(piece: Piece): [string, string][] {
+  const bars = piece.measures.length;
+  const out: [string, string][] = [];
+  const byBar: Note[][] = piece.measures.map(() => []);
+  for (const n of piece.notes) if (byBar[n.measure]) byBar[n.measure].push(n);
+  const hasSource = piece.notes.some((n) => n.clef && VALID_CLEF.test(n.clef));
+  if (hasSource) {
+    let cur: [string, string] = ['G2', 'F4'];
+    for (let b = 0; b < bars; b++) {
+      for (const s of [1, 2] as const) {
+        const c = byBar[b].filter((n) => n.staff === s).map((n) => n.clef).find((x) => x && VALID_CLEF.test(x));
+        if (c) cur = s === 1 ? [c, cur[1]] : [cur[0], c];
+      }
+      out.push([...cur] as [string, string]);
+    }
+    return out;
+  }
+  // register-based choice
+  const mean = (b: number, s: Staff) => {
+    const ns = byBar[b]?.filter((n) => n.staff === s) ?? [];
+    return ns.length ? ns.reduce((a, n) => a + n.midi, 0) / ns.length : NaN;
+  };
+  const wantTreble = (b: number, s: Staff, cur: string) => {
+    const m = mean(b, s);
+    if (Number.isNaN(m)) return cur === 'G2';
+    return cur === 'G2' ? m >= 55 : m >= 64; // hysteresis: G3 down to leave treble, E4 up to enter it
+  };
+  const cur: [string, string] = ['G2', 'F4'];
+  // initial clefs from the first bars with notes
+  for (const s of [1, 2] as Staff[]) {
+    const first = [0, 1, 2].map((b) => mean(b, s)).find((x) => !Number.isNaN(x));
+    if (first !== undefined) cur[s - 1] = s === 1 ? (first < 55 ? 'F4' : 'G2') : (first >= 64 ? 'G2' : 'F4');
+  }
+  for (let b = 0; b < bars; b++) {
+    for (const s of [1, 2] as Staff[]) {
+      const now = cur[s - 1];
+      const t1 = wantTreble(b, s, now), t2 = b + 1 < bars ? wantTreble(b + 1, s, now) : t1;
+      // change only when this bar and the next agree
+      if (t1 && t2 && now !== 'G2') cur[s - 1] = 'G2';
+      else if (!t1 && !t2 && now === 'G2') cur[s - 1] = 'F4';
+    }
+    out.push([...cur] as [string, string]);
+  }
+  return out;
 }
 
 export interface WrittenScore {
@@ -281,8 +340,9 @@ function noteSpelling(n: Note, fifths: number, mode: 'major' | 'minor', prevMidi
 }
 
 export function notate(piece: Piece): WrittenScore {
-  const measures: WrittenMeasure[] = piece.measures.map((m: Measure) => ({
-    index: m.index, number: m.number, timeSig: m.timeSig, keyFifths: keyAt(piece, m.start).fifths, length: toUnits(m.length), events: [],
+  const clefs = computeClefs(piece);
+  const measures: WrittenMeasure[] = piece.measures.map((m: Measure, i) => ({
+    index: m.index, number: m.number, timeSig: m.timeSig, keyFifths: keyAt(piece, m.start).fifths, length: toUnits(m.length), clefs: clefs[i] ?? ['G2', 'F4'], events: [],
   }));
   if (!measures.length) return { measures };
   const barStarts = piece.measures.map((m) => toUnits(m.start));

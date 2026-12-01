@@ -8,6 +8,7 @@ import type { Piece, Staff } from '../core/types';
 import type { NoteStatus } from '../core/evaluator';
 import { writtenToMusicXml, noteIdOf } from '../core/notation-musicxml';
 import { STATUS_COLOR } from './staff';
+import { dueNoteIds } from '../core/due';
 
 type Toolkit = {
   setOptions(o: Record<string, unknown>): void;
@@ -108,18 +109,7 @@ export class EngravedScore {
     });
     // expectedNow holds MIDI pitches: light only the notes of those pitches that are due now
     // (at the playhead while playing, else the next unplayed onset of the passage in wait mode)
-    const due = new Set<number>();
-    if (s.expectedNow?.size) {
-      const inRegion = piece.notes.filter((n) => s.expectedNow!.has(n.midi) && (!hl || (n.start >= hl.startBeat - 1e-9 && n.start < hl.endBeat - 1e-9)));
-      const ph = s.playhead;
-      if (ph !== null && ph !== undefined) {
-        for (const n of inRegion) if (n.start <= ph + 0.05 && n.start + n.dur > ph) due.add(n.id);
-      } else {
-        const open = inRegion.filter((n) => !s.results?.has(n.id));
-        const first = Math.min(...open.map((n) => n.start));
-        for (const n of open) if (Math.abs(n.start - first) < 1e-6) due.add(n.id);
-      }
-    }
+    const due = dueNoteIds(piece, s.expectedNow, hl, s.playhead, s.results);
     for (const n of piece.notes) {
       const els = this.notes.get(n.id);
       if (!els) continue;

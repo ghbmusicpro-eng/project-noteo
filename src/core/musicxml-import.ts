@@ -97,6 +97,16 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
       let lastStart = cursor;
       let maxCursor = cursor;
       const implicit = m.getAttribute('implicit') === 'yes';
+      // how far each voice gets in this bar, straight from the file's durations. A voice belongs to the
+      // part, not to a staff (cross-staff arpeggios stay in one voice); its home staff is where most of it sits.
+      const voiceReach = new Map<number, number>();
+      const voiceStaves = new Map<number, Map<number, number>>();
+      const reach = (el: Element) => {
+        const v = num(kid(el, 'voice'), 1), st = num(kid(el, 'staff'), 1);
+        voiceReach.set(v, Math.max(voiceReach.get(v) ?? 0, cursor - mStartDiv));
+        const c = voiceStaves.get(v) ?? voiceStaves.set(v, new Map()).get(v)!;
+        c.set(st, (c.get(st) ?? 0) + 1);
+      };
 
       for (const ch of Array.from(m.children)) {
         const tag = ch.localName;
@@ -160,6 +170,7 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
         } else if (tag === 'forward') {
           cursor += num(kid(ch, 'duration')) / divisions;
           maxCursor = Math.max(maxCursor, cursor);
+          if (kid(ch, 'voice')) reach(ch);
         } else if (tag === 'note') {
           if (kid(ch, 'grace')) {
             const gp = kid(ch, 'pitch');
@@ -243,6 +254,7 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
           if (!isChord) {
             cursor += dur;
             maxCursor = Math.max(maxCursor, cursor);
+            reach(ch);
           }
         }
       }
@@ -252,12 +264,16 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
         const nominal = (curTime[0] * 4) / curTime[1];
         const contentLen = endDiv - mStartDiv;
         const length = implicit || contentLen > nominal + 1e-6 ? contentLen : Math.max(nominal, contentLen);
-        if (!implicit && mi > 0 && mi < mEls.length - 1 && Math.abs(contentLen - nominal) > 1e-3) suspect.push(mi);
+        if (!implicit && mi > 0 && mi < mEls.length - 1 && barRhythmWrong(new Map([...voiceReach].map(([v, end]) => {
+          const home = [...(voiceStaves.get(v) ?? new Map([[1, 1]]))].sort((a, b) => b[1] - a[1])[0][0];
+          return [`${home}:${v}`, end] as [string, number];
+        })), nominal)) suspect.push(mi);
         measures.push({ index: mi, number: m.getAttribute('number') ?? String(mi + 1), start: measureStartBeat, length, timeSig: curTime });
         measureStartBeat += length;
       }
-      // next measure begins where this one ended (parts stay aligned on measure boundaries)
-      cursor = endDiv;
+      // the next bar starts at this bar's END as laid out (its length), not where the notes stopped:
+      // an incomplete bar (OMR error) must not pull every later note into the bar before it
+      cursor = measures[mi] ? mStartDiv + measures[mi].length : endDiv;
     });
   });
 
@@ -309,9 +325,34 @@ export function parseMusicXml(xml: string, meta: ImportMeta = {}): Piece {
     marks: marks.length ? marks : undefined,
     suspect: suspect.length ? suspect : undefined,
   };
-  const validation = validatePiece(partial);
-  const suspectAll = [...new Set([...(partial.suspect ?? []), ...validation.filter((v) => v.code === 'duration').map((v) => v.measure).filter((x): x is number => x !== undefined)])];
+  // bar-level duration checks come from the file itself (above); the generic per-voice validator
+  // cannot see rests or ties across barlines and flags correct bars, so its bar messages are dropped
+  const validation = validatePiece(partial).filter((v) => !(v.code === 'duration' && v.noteId === undefined));
+  const suspectAll = [...(partial.suspect ?? [])];
   return { ...partial, validation, confidence: pieceConfidence({ ...partial, suspect: suspectAll }), suspect: suspectAll.length ? suspectAll : undefined };
+}
+
+/**
+ * Does a bar's rhythm not add up? From each voice's reach (staff:voice -> beats):
+ *  - the main voice of each staff (the one reaching furthest) must all end together;
+ *  - no voice may run past the main voices;
+ *  - if all main voices agree but fall short of the time signature, the bar is incomplete.
+ * Main voices that agree on a LONGER bar are an intentional irregular bar (cadenza), not an error.
+ * Secondary voices may stop early (files use <forward> for their silent parts).
+ */
+export function barRhythmWrong(voiceEnd: Map<string, number>, nominal: number): boolean {
+  if (!voiceEnd.size) return false;
+  const eps = 1e-3;
+  const main = new Map<number, number>();
+  for (const [k, end] of voiceEnd) {
+    const staff = Number(k.split(':')[0]);
+    main.set(staff, Math.max(main.get(staff) ?? 0, end));
+  }
+  const ends = [...main.values()];
+  const L = Math.max(...ends);
+  if (ends.some((e) => Math.abs(e - L) > eps)) return true;
+  if ([...voiceEnd.values()].some((e) => e > L + eps)) return true;
+  return L < nominal - eps;
 }
 
 export type { RawNote };

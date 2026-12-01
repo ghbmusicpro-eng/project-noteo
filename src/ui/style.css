@@ -216,3 +216,23 @@ html:not(.kid) button.primary:hover{background:#A9320B}
 @keyframes lvpop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 @keyframes lvshake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
 @media (prefers-reduced-motion:reduce){.lv *{animation:none!important}}
+/* levels: backgrounds (adult: sober staff lines + a thin route; kids: a map with a winding road) */
+.lv-map{position:relative;border-radius:24px;padding:16px 20px 40px;overflow:hidden}
+.lv-map>*:not(.lv-scene){position:relative;z-index:1}
+.lv-scene{position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 800' preserveAspectRatio='none'%3E%3Cpath d='M60 60C300 140 360 260 240 330S80 520 300 620S320 760 150 800' fill='none' stroke='%2315171A' stroke-opacity='.16' stroke-width='2' stroke-dasharray='1 7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat,
+  repeating-linear-gradient(180deg,transparent 0 36px,rgba(21,23,26,.06) 36px 37px,transparent 37px 44px,rgba(21,23,26,.06) 44px 45px,transparent 45px 52px,rgba(21,23,26,.06) 52px 53px,transparent 53px 60px,rgba(21,23,26,.06) 60px 61px,transparent 61px 68px,rgba(21,23,26,.06) 68px 69px,transparent 69px 120px),
+  #F4F5F1}
+html.kid .lv-scene{background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 800' preserveAspectRatio='none'%3E%3Cpath d='M60 60C300 140 360 260 240 330S80 520 300 620S320 760 150 800' fill='none' stroke='%23E9C46A' stroke-width='34' stroke-linecap='round'/%3E%3Cpath d='M60 60C300 140 360 260 240 330S80 520 300 620S320 760 150 800' fill='none' stroke='%23fff' stroke-width='3' stroke-dasharray='10 12' stroke-linecap='round'/%3E%3Cg fill='%232FBF71'%3E%3Ccircle cx='340' cy='80' r='22'/%3E%3Ccircle cx='365' cy='105' r='16'/%3E%3Ccircle cx='40' cy='300' r='20'/%3E%3Ccircle cx='70' cy='320' r='14'/%3E%3Ccircle cx='360' cy='470' r='24'/%3E%3Ccircle cx='50' cy='690' r='22'/%3E%3C/g%3E%3Cellipse cx='120' cy='460' rx='60' ry='26' fill='%234D8DFF' fill-opacity='.5'/%3E%3Cellipse cx='330' cy='740' rx='50' ry='20' fill='%234D8DFF' fill-opacity='.5'/%3E%3C/svg%3E") center/100% 100% no-repeat,
+  linear-gradient(180deg,#BDE8FF 0,#D9F5C9 18%,#CFEFB7 100%)}
+html.kid .lv-node{border:4px solid #fff}
+html.kid .lv-node:not(.locked):not(.done){background:#FF6B57}
+html.kid .lv-node.done{background:#4D8DFF;color:#fff}
+html.kid .lv-tier{background:#9B5DE5;color:#fff}
+html.kid .lv-label b{color:#1e1b2e}
+.lv-meter{display:flex;align-items:center;gap:16px;font-size:18px;color:#1e1b2e}
+.lv-ts{display:flex;flex-direction:column;line-height:.9;font-weight:800;font-size:22px;text-align:center}
+.lv-count{min-width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:800;background:#1e1b2e;color:#fff}
+.lv-count.beat{animation:lvbeat .25s ease-out}
+@keyframes lvbeat{from{transform:scale(1.35);background:var(--accent)}to{transform:none}}

@@ -19,9 +19,11 @@ export interface Settings {
   slowRetry: boolean;
   slowAfter: number;
   slowPct: number;
+  /** score view: Verovio engraving or the classic canvas drawing */
+  engraver: 'verovio' | 'classic';
 }
 
-export const defaultSettings = (): Settings => ({ voice: true, input: 'midi', metronome: true, showNames: false, midiDeviceId: '', micSensitivity: 0.006, onboarded: false, instrument: 'piano', mode: 'adult', showHands: true, metroSound: 'click', slowRetry: true, slowAfter: 4, slowPct: 0.5 });
+export const defaultSettings = (): Settings => ({ voice: true, input: 'midi', metronome: true, showNames: false, midiDeviceId: '', micSensitivity: 0.006, onboarded: false, instrument: 'piano', mode: 'adult', showHands: true, metroSound: 'click', slowRetry: true, slowAfter: 4, slowPct: 0.5, engraver: 'verovio' });
 
 function read<T>(key: string, fallback: () => T): T {
   try {

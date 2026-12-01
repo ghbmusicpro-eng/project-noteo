@@ -4,6 +4,7 @@ import { parseMidi } from '../src/core/midi-import';
 import { parseMusicXml } from '../src/core/musicxml-import';
 import { migratePiece, SCHEMA_VERSION, type Note, type Piece } from '../src/core/types';
 import { notate, spellPitch, splitSpan, UNITS_PER_QUARTER as U } from '../src/core/notation';
+import { writtenToMusicXml } from '../src/core/notation-musicxml';
 
 const piece = (notes: Partial<Note>[], over: Partial<Piece> = {}): Piece => {
   const ts = over.timeSig ?? [4, 4];
@@ -116,6 +117,26 @@ describe('metric splitting', () => {
     const p = splitSpan(0, U / 3 * 2 / 2 * 1, [4, 4], 4 * U); // 16 units = one triplet eighth
     expect(p[0].value?.tuplet).toEqual({ actual: 3, normal: 2 });
     expect(p[0].value?.type).toBe(8);
+    // the 2nd and 3rd notes of a triplet stay whole
+    expect(vals(2 + 1 / 3, 1 / 3)).toEqual([[2 + 1 / 3, 1 / 3]]);
+    expect(vals(2 + 2 / 3, 1 / 3)).toEqual([[2 + 2 / 3, 1 / 3]]);
+  });
+});
+
+describe('MusicXML export of the notation layer', () => {
+  it('round-trips through the MusicXML importer (ties, triplets, rests, two voices, two staves)', () => {
+    const src = piece([
+      { midi: 72, start: 0, dur: 0.5 }, { midi: 74, start: 0.5, dur: 0.5 }, { midi: 76, start: 1, dur: 1 },
+      { midi: 78, start: 2, dur: 1 / 3 }, { midi: 79, start: 2 + 1 / 3, dur: 1 / 3 }, { midi: 81, start: 2 + 2 / 3, dur: 1 / 3 },
+      { midi: 83, start: 3, dur: 2 }, { midi: 64, start: 4, dur: 2 }, { midi: 67, start: 5, dur: 1 },
+      { midi: 48, start: 0, dur: 4, staff: 2 }, { midi: 55, start: 0, dur: 4, staff: 2 },
+    ]);
+    const xml = writtenToMusicXml(src);
+    expect(xml).toContain('id="n0-0"');
+    expect(xml).toContain('<time-modification>');
+    const back = parseMusicXml(xml);
+    const key = (n: Note) => `${n.midi}@${Math.round(n.start * 48)}+${Math.round(n.dur * 48)}/${n.staff}`;
+    expect(back.notes.map(key).sort()).toEqual(src.notes.map(key).sort());
   });
 });
 

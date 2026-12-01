@@ -203,7 +203,8 @@ export function splitSpan(start: number, len: number, ts: [number, number], barL
     const crossingOk = cut < 0 || (rest ? startLevel < strongest : startLevel <= strongest);
     // dotted values must start on a beat; tuplet values must not cross a beat
     const tupletOk = !v?.tuplet || cut < 0 || steps[strongest] < beatLen(ts);
-    if (v && crossingOk && tupletOk) { out.push({ offset: s, len: l, value: v }); return; }
+    // a triplet value only has to stay inside its beat (its start is off the binary grid by nature)
+    if (v && (v.tuplet ? tupletOk : crossingOk)) { out.push({ offset: s, len: l, value: v }); return; }
     if (cut < 0 || depth > 12) {
       // no boundary to cut at: take the largest representable value from the front
       const fit = [...BINARY, ...TRIPLET].map(([x]) => x).filter((x) => x < l).sort((a, b) => b - a)[0];

@@ -12,6 +12,7 @@ import { ScaleWarmup } from '../core/warmup';
 import { PianoView, type HandPress } from './keyboard';
 import { assignFingering, pieceFingering } from '../core/fingering';
 import { renderStaff, resultsMap, perRowFor, rowCountOf, type Layout } from './staff';
+import { EngravedScore } from './engraved';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
 import { makeWarp } from '../core/tempo';
@@ -406,7 +407,12 @@ export class App {
 
     const canvas = h('canvas', { class: 'staff' });
     const spacer = h('div', { class: 'spacer' });
-    const wrap = h('div', { class: 'staffwrap' }, spacer, canvas);
+    // engraved (Verovio) view; the canvas stays as fallback, for kids' mode (coloured letters) and while Verovio loads
+    const engraved = new EngravedScore();
+    let useEngraved = this.settings.engraver !== 'classic' && this.settings.mode !== 'kid';
+    let engravedState: 'idle' | 'loading' | 'ready' = 'idle';
+    let lastFocusMeasure = -1;
+    const wrap = h('div', { class: 'staffwrap' }, spacer, canvas, engraved.el);
     let lastFocusRow = -1;
     let scrollRaf = 0;
     wrap.addEventListener('scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; drawStaff(); }); });
@@ -448,10 +454,34 @@ export class App {
     ];
     let customMode = false;
 
+    const drawEngraved = (w: number): boolean => {
+      if (!useEngraved) { wrap.classList.remove('engraved'); engraved.el.hidden = true; return false; }
+      if (engravedState === 'idle') {
+        engravedState = 'loading';
+        engraved.render(piece, w)
+          .then(() => { engravedState = 'ready'; drawStaff(); })
+          .catch((err) => { console.warn('Verovio unavailable, using the classic score view', err); useEngraved = false; engravedState = 'idle'; drawStaff(); });
+      }
+      if (engravedState !== 'ready') return false;
+      wrap.classList.add('engraved');
+      engraved.el.hidden = false;
+      wrap.style.height = Math.min(Math.round(window.innerHeight * 0.55), Math.max(260, engraved.el.scrollHeight + 14)) + 'px';
+      const reg = ps.region;
+      engraved.update({ highlight: { startBeat: reg.startBeat, endBeat: reg.endBeat }, results, expectedNow, hand: ps.hand, playhead });
+      const firstM = Math.max(0, piece.measures.findIndex((m) => m.start + m.length > reg.startBeat + 1e-9));
+      if (firstM !== lastFocusMeasure) {
+        lastFocusMeasure = firstM;
+        const top = engraved.measureTop(firstM);
+        if (top !== null) wrap.scrollTop = Math.max(0, top - 8);
+      }
+      if (!running && listening === 'none') showIdle();
+      return true;
+    };
     const drawStaff = () => {
       void document.fonts?.load('40px Bravura');
       const reg = ps.region;
       const w = Math.max(520, wrap.clientWidth - 16 || 900);
+      if (drawEngraved(w)) return;
       const sp = 8.5;
       const per = perRowFor(w, sp, piece);
       const rows = rowCountOf(piece, w, sp, per);
@@ -660,7 +690,15 @@ export class App {
       const r = canvas.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       const hit = layout.measureRects.find((m) => x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h);
-      if (!hit) return;
+      if (hit) onBarClick(hit.index);
+    });
+    engraved.el.addEventListener('click', (e) => {
+      if (running) return;
+      const i = engraved.measureAt(e.target);
+      if (i >= 0) onBarClick(i);
+    });
+    const onBarClick = (index: number) => {
+      const hit = { index };
       if (!customMode) {
         // a click on a bar plays that bar
         const m = piece.measures[hit.index];
@@ -671,7 +709,7 @@ export class App {
       if (sel === null) { sel = hit.index; ps.setCustom(hit.index, hit.index); }
       else { ps.setCustom(sel, hit.index); sel = null; }
       refresh();
-    });
+    };
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     let listening: 'none' | 'sel' | 'all' = 'none';
@@ -725,6 +763,10 @@ export class App {
     const handSel = h('div', { class: 'row' }, ...([['both', 'prac.both'], [1, 'prac.right'], [2, 'prac.left']] as const).map(([v, k]) => h('button', { class: 'pill small' + (ps.hand === v ? ' on' : ''), onclick: (ev: Event) => { ps.hand = v as 1 | 2 | 'both'; handSel.querySelectorAll('button').forEach((b) => b.classList.remove('on')); (ev.target as HTMLElement).classList.add('on'); refresh(); } }, t(k))));
     const metroBtn = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: metro, onchange: (e: Event) => { metro = (e.target as HTMLInputElement).checked; this.settings.metronome = metro; this.save(); } }), t('prac.metro'));
     const handsBtn = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.showHands, onchange: (e: Event) => { this.settings.showHands = (e.target as HTMLInputElement).checked; this.save(); piano.setHandsEnabled(this.settings.showHands); if (this.settings.showHands) showIdle(); } }), t('prac.showhands'));
+    const engravedBtn = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: useEngraved, disabled: this.settings.mode === 'kid', onchange: (e: Event) => {
+      useEngraved = (e.target as HTMLInputElement).checked;
+      this.settings.engraver = useEngraved ? 'verovio' : 'classic'; this.save(); lastFocusMeasure = -1; lastFocusRow = -1; refresh();
+    } }), t('prac.engraved'));
     const namesBtn = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: showNames, onchange: (e: Event) => { showNames = (e.target as HTMLInputElement).checked; this.settings.showNames = showNames; this.save(); refresh(); } }), t('prac.names'));
 
     const instPills = h('div', {});
@@ -739,7 +781,7 @@ export class App {
       fb, pianoHolder,
       h('div', { class: 'panel' },
         h('div', { class: 'adv' }, h('small', {}, t('prac.size')), sizeBar),
-                h('div', { class: 'adv' }, h('small', {}, t('prac.hands')), handSel), h('div', { class: 'row' }, namesBtn, handsBtn)));
+                h('div', { class: 'adv' }, h('small', {}, t('prac.hands')), handSel), h('div', { class: 'row' }, namesBtn, handsBtn, engravedBtn)));
     tempoPop.append(h('div', { class: 'row' }, h('small', {}, t('prac.bpm')), bpmLabel), bpmInput, metroBtn, this.metroPills());
     this.shell('library', body);
     this.cleanup.push(() => document.removeEventListener('click', closePop), off, stopSequence, () => { running = false; timers.forEach(clearTimeout); });

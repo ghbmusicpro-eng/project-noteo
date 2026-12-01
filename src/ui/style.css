@@ -142,3 +142,12 @@ html.kid .hint{display:none}
 .pdfreader iframe{flex:1;border:0;width:100%;background:#fff}
 .fallingview canvas{flex:1;width:100%;display:block}
 .fallingview .pdfbar{flex-wrap:wrap}
+/* engraved (Verovio) score view */
+.vrv{position:relative;color:#1e1b2e}
+.vrv svg{display:block;max-width:100%;height:auto}
+.vrv-band{fill:transparent;stroke:none}
+.vrv-band.on{fill:rgba(155,93,229,.13)}
+.vrv g.note.expect,.vrv g.note.expect *{fill:#9b5de5;stroke:#9b5de5}
+.vrv g.note.dim{opacity:.32}
+.vrv-head{stroke:#9b5de5;stroke-width:2px;vector-effect:non-scaling-stroke}
+.staffwrap.engraved canvas.staff,.staffwrap.engraved .spacer{display:none}

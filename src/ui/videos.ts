@@ -24,7 +24,7 @@ const VIDEO_SRC: Record<keyof L3, string> = {
 };
 const THUMB_AT = 8;
 
-const buildPlayer = (lg: keyof L3) => {
+const buildPlayer = (lg: keyof L3, lessonTitle: L3) => {
   const src = VIDEO_SRC[lg] ?? VIDEO_SRC.en;
   const video = h('video', { class: 'vid-video', playsinline: true, preload: 'metadata', controlslist: 'nodownload', disablepictureinpicture: true },
     h('source', { src, type: 'video/mp4' }));
@@ -91,7 +91,7 @@ const buildPlayer = (lg: keyof L3) => {
   player.addEventListener('keydown', (e) => { if (e.key === 'Escape') stop(); });
   video.addEventListener('contextmenu', (e) => e.preventDefault());
   video.addEventListener('dragstart', (e) => e.preventDefault());
-  return h('div', { class: 'vid-lesson' }, player, thumb, h('b', {}, '1. Introduction to Piano'), open, status);
+  return h('div', { class: 'vid-lesson' }, player, thumb, h('b', {}, lessonTitle[lg]), open, status);
 };
 
 export function videosScreen(): HTMLElement {
@@ -106,7 +106,7 @@ export function videosScreen(): HTMLElement {
       h('div', { class: 'vid-grid' }, ...cat.lessons.map((l, i) => {
         const isFirstTheory = cat.id === 'theory' && i === 0;
         return h('div', { class: 'vid-card' },
-          ...(isFirstTheory ? [buildPlayer(lg)] : [h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('span', {}, '▶')),
+          ...(isFirstTheory ? [buildPlayer(lg, l)] : [h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('span', {}, '▶')),
             h('b', {}, `${i + 1}. ${l[lg]}`),
             h('span', { class: 'chip vid-soon' }, SOON[lg])]));
       })));

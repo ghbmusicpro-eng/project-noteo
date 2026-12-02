@@ -5,7 +5,7 @@ import './videos.css';
 type L3 = { en: string; fr: string; es: string };
 const CATS: { id: string; icon: string; title: L3; lessons: L3[] }[] = [
   { id: 'theory', icon: '𝄞', title: { en: 'Fundamentals of music theory', fr: 'Fondamentaux de la théorie musicale', es: 'Fundamentos de teoría musical' },
-    lessons: [{ en: 'Introduction to Piano', fr: 'Lire les notes', es: 'Leer notas' }, { en: 'Rhythm and time signatures', fr: 'Rythme et mesures', es: 'Ritmo y compases' }, { en: 'Intervals', fr: 'Les intervalles', es: 'Intervalos' }, { en: 'Chords and keys', fr: 'Accords et tonalités', es: 'Acordes y tonalidades' }] },
+    lessons: [{ en: 'Introduction to Piano', fr: 'Introduction au piano', es: 'Introducción al piano' }, { en: 'Rhythm and time signatures', fr: 'Rythme et mesures', es: 'Ritmo y compases' }, { en: 'Intervals', fr: 'Les intervalles', es: 'Intervalos' }, { en: 'Chords and keys', fr: 'Accords et tonalités', es: 'Acordes y tonalidades' }] },
   { id: 'classical', icon: '♪', title: { en: 'How to play classical', fr: 'Jouer du classique', es: 'Cómo tocar clásica' },
     lessons: [{ en: 'Posture and hand position', fr: 'Posture et position des mains', es: 'Postura y posición de manos' }, { en: 'Scales and arpeggios', fr: 'Gammes et arpèges', es: 'Escalas y arpegios' }, { en: 'Your first Bach minuet', fr: 'Votre premier menuet de Bach', es: 'Tu primer minueto de Bach' }] },
   { id: 'jazz', icon: '♯', title: { en: 'How to play jazz', fr: 'Jouer du jazz', es: 'Cómo tocar jazz' },

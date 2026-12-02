@@ -1,0 +1,98 @@
+/* NOTEO design system (redesign): tokens, depth buttons, entry menu, import sheet. Score engraving keeps its own look. */
+:root, html:not(.kid){
+  --orange:#FF9A1F;--orange-depth:#D9790A;--on-orange:#2A1A06;
+  --indigo:#4C5BD4;--indigo-depth:#3340A8;
+  --sun:#FFC800;--sun-depth:#D9A300;
+  --right:#0B7A4E;--right-depth:#075C3A;--right-bg:#D7F7E6;
+  --wrong:#D92D3F;--wrong-depth:#A81F2F;--wrong-bg:#FFE1E4;
+  --score-hi:#7C5CFF;--muted:#5B5873;--line:#E6E2F2;
+  /* legacy variables used by existing screens */
+  --bg:#FBFAFF;--bg2:#F3F1FB;--panel:#FFFFFF;--panel2:#F6F4FC;--ink:#1F1B2E;--dim:#5B5873;--accent:#FF9A1F;--accent2:#4C5BD4;--border:#E6E2F2;--radius:22px;--shadow:0 10px 30px -18px rgba(31,27,46,.35)
+}
+html.kid{--bg:#FFF7EC;--panel:#FFFFFF;--ink:#1F1B2E;--line:#F0E2CC}
+html,body{font-family:"Nunito",ui-rounded,"SF Pro Rounded","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-weight:600;background:var(--bg);color:var(--ink)}
+:focus-visible{outline:3px solid var(--indigo);outline-offset:3px}
+
+/* depth buttons */
+.nt-btn{display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:0 22px;border-radius:16px;border:2px solid transparent;font-weight:800;font-size:15px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
+.nt-btn.big{min-height:64px;justify-content:space-between;font-size:17px}
+.nt-btn small{font-size:12px;letter-spacing:.02em;text-transform:none;font-weight:800;opacity:.9}
+.nt-btn.orange{background:var(--orange);color:var(--on-orange);box-shadow:0 5px 0 var(--orange-depth)}
+.nt-btn.indigo{background:var(--indigo);color:#fff;box-shadow:0 5px 0 var(--indigo-depth)}
+.nt-btn.white{background:#fff;color:var(--indigo);border-color:var(--line);box-shadow:0 4px 0 var(--line)}
+.nt-btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--line)}
+.nt-btn.orange:active{box-shadow:0 1px 0 var(--orange-depth)}.nt-btn.indigo:active{box-shadow:0 1px 0 var(--indigo-depth)}
+button.primary{background:var(--orange);color:var(--on-orange);box-shadow:0 5px 0 var(--orange-depth);border-radius:16px;font-weight:800}
+button.primary:hover{background:var(--orange);filter:brightness(1.03)}
+
+/* top bar restyle */
+header.top{background:transparent;border-bottom:0}
+header.top .brand{font-weight:900;color:var(--indigo);font-size:26px;letter-spacing:-.02em}
+header.top .logoimg{background:var(--indigo);border-radius:12px;padding:4px}
+header.top .tab{background:transparent;color:var(--muted);font-weight:800;border-radius:12px}
+header.top .tab.on{background:var(--indigo);color:#fff}
+header.top .lg.on{background:var(--indigo);color:#fff}
+
+/* entry menu */
+.nt-home{position:relative;max-width:1240px;margin:0 auto;padding:clamp(12px,3vw,36px);display:flex;flex-direction:column;gap:28px}
+.nt-home::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(circle at 12% 18%,rgba(76,91,212,.08) 0 22%,transparent 22.2%),radial-gradient(circle at 92% 46%,rgba(255,154,31,.12) 0 20%,transparent 20.2%),radial-gradient(circle at 44% 92%,rgba(124,92,255,.07) 0 18%,transparent 18.2%)}
+.nt-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
+.nt-kicker{margin:0;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
+.nt-left h1{margin:12px 0;font-size:clamp(34px,4.6vw,60px);font-weight:900;line-height:1.02;letter-spacing:-.02em}
+.nt-lead{margin:0 0 26px;font-size:19px;color:var(--muted);max-width:34ch}
+.nt-actions{display:flex;flex-direction:column;gap:16px;max-width:520px}
+.nt-row3{display:grid;grid-template-columns:repeat(3,auto);gap:14px;justify-content:start}
+.nt-stage{position:relative;min-height:440px;border-radius:28px;border:2px solid var(--line);background:linear-gradient(160deg,#ECEBFB 0%,#FDF3E7 100%);overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.nt-bubble{position:absolute;top:36px;left:40px;background:#fff;border:2px solid var(--line);border-radius:18px;padding:14px 20px;font-weight:800;font-size:18px}
+.nt-bubble::after{content:"";position:absolute;left:150px;bottom:-12px;border:10px solid transparent;border-top-color:#fff}
+.nt-noto{width:min(70%,320px);margin-bottom:56px;animation:ntbob 2.4s ease-in-out infinite}
+@keyframes ntbob{50%{transform:translateY(-8px)}}
+.nt-keys{position:absolute;left:0;right:0;bottom:0;height:72px;display:grid;grid-template-columns:repeat(6,1fr);background:#fff;border-top:2px solid var(--ink)}
+.nt-keys i{border-right:2px solid var(--ink);position:relative}
+.nt-keys i:nth-child(1)::after,.nt-keys i:nth-child(2)::after,.nt-keys i:nth-child(4)::after{content:"";position:absolute;right:-16px;top:0;width:30px;height:42px;background:var(--ink);border-radius:0 0 6px 6px;z-index:1}
+.nt-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.nt-card{background:#fff;border:2px solid var(--line);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.nt-card.goal{flex-direction:row;align-items:center;gap:22px}
+.nt-ring{position:relative;width:84px;height:84px;flex:none}.nt-ring img{position:absolute;inset:0;margin:auto;width:28px}
+.nt-big{font-size:28px;font-weight:900}.nt-card small{color:var(--muted)}
+.nt-cardhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nt-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-weight:900}.nt-pill img{width:18px}
+.nt-pill.sun{background:#FFF1C2;color:var(--ink)}
+.nt-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+.nt-day{display:flex;flex-direction:column;align-items:center;gap:8px}.nt-day small{font-weight:800}
+.nt-day i{width:34px;height:34px;border-radius:50%;background:var(--line);display:grid;place-items:center;font-style:normal;font-weight:900;color:var(--ink)}
+.nt-day i.done{background:var(--sun)}.nt-day i.today{background:var(--orange);box-shadow:0 0 0 4px #FFE2BF}
+.nt-title{font-size:20px;font-weight:900}
+.nt-bar{height:14px;border-radius:999px;background:var(--line);overflow:hidden}.nt-bar i{display:block;height:100%;background:var(--indigo);border-radius:999px}
+.nt-indigo{color:var(--indigo)!important;font-weight:800}.nt-muted{color:var(--muted)}
+.nt-link{background:none;border:0;color:var(--indigo);font-weight:800;padding:4px 0;cursor:pointer}
+
+/* import dialog / bottom sheet */
+.nt-scrim{position:fixed;inset:0;z-index:200;background:rgba(31,27,46,.45);display:grid;place-items:center;padding:16px}
+.nt-sheet{width:min(560px,100%);background:#fff;border-radius:28px;padding:26px;display:flex;flex-direction:column;gap:14px;animation:ntpop .22s cubic-bezier(.2,1.3,.4,1)}
+.nt-sheet h2{margin:0;font-weight:900}
+.nt-drop{border:2px dashed var(--line);border-radius:20px;padding:26px;text-align:center;color:var(--muted);font-weight:800}
+.nt-drop.over{border-color:var(--indigo);background:#EEF0FF;color:var(--indigo)}
+.nt-opt{display:flex;align-items:center;gap:14px;min-height:64px;padding:12px 16px;border-radius:18px;border:2px solid var(--line);background:#fff;box-shadow:0 4px 0 var(--line);text-align:left;cursor:pointer}
+.nt-opt img{width:32px;height:32px}.nt-opt span{display:flex;flex-direction:column}.nt-opt b{font-weight:900;font-size:17px}.nt-opt small{color:var(--muted)}
+.nt-opt.rec{border-color:var(--indigo)}
+.nt-opt:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+@keyframes ntpop{from{transform:translateY(16px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+
+/* kids: brighter world, bigger mascot */
+html.kid .nt-stage{background:linear-gradient(180deg,#BDE8FF 0%,#D9F5C9 100%)}
+html.kid .nt-noto{width:min(80%,360px)}
+
+/* tablet & phone */
+@media (max-width:1099px){.nt-hero{grid-template-columns:1fr}.nt-stage{min-height:320px}.nt-cards{grid-template-columns:1fr 1fr}}
+@media (max-width:699px){
+  .nt-home{padding:12px 14px 90px;gap:18px}
+  .nt-hero{display:flex;flex-direction:column-reverse;gap:18px}
+  .nt-stage{min-height:260px}.nt-bubble{top:16px;left:16px;font-size:15px}
+  .nt-row3{grid-template-columns:repeat(3,1fr)}.nt-row3 .nt-btn{padding:0 8px;font-size:12px;letter-spacing:.04em}
+  .nt-cards{grid-template-columns:1fr}
+  .nt-scrim{align-items:end;padding:0}.nt-sheet{border-radius:28px 28px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media (prefers-reduced-motion:reduce){.nt-noto,.nt-sheet{animation:none}.nt-btn{transition:none}}
+.nt-btn small{color:inherit}
+.nt-card.goal>div{display:flex;flex-direction:column;gap:4px}

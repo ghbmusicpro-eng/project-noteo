@@ -20,6 +20,7 @@ import { EngravedScore } from './engraved';
 import { tempoFader } from './tempo-fader';
 import { levelsScreen } from './levels';
 import { gamesScreen } from './games';
+import { homeScreen, addDailyXp } from './home';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
 import { makeWarp } from '../core/tempo';
@@ -135,7 +136,7 @@ export class App {
     clear(this.root);
     const rp = rankProgress(this.profile);
     const nav = h('header', { class: 'top' },
-      h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './logo.svg', alt: '' }), 'Noteo'),
+      h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './noteo/noto-g.svg', alt: '' }), h('span', {}, 'note', h('span', { style: { color: 'var(--orange)' } }, 'o'))),
       h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['levels', 'nav.levels', () => this.levels()], ['games', 'nav.games', () => this.games()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
         h('button', { class: 'tab' + (active === id ? ' on' : ''), onclick: fn as () => void }, t(k as string)))),
       h('div', { class: 'langs' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'lg' + (getLang() === l ? ' on' : ''), title: { en: 'English', fr: 'Français', es: 'Español' }[l], onclick: () => { if (getLang() === l) return; this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.view?.(); } }, l.toUpperCase()))),
@@ -156,6 +157,7 @@ export class App {
   games() { this.view = () => this.games(); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.games())); }
 
   private award(xp: number) {
+    addDailyXp(today(), xp);
     const r = addXp(this.profile, xp);
     this.profile = r.profile;
     if (r.rankUp) { this.toast(t('rank.up', { rank: this.rankName(r.rankUp) }), 'good', 5000); void sayClips(['rankup_' + r.rankUp.id], t('rank.up', { rank: this.rankName(r.rankUp) })); }
@@ -212,21 +214,18 @@ export class App {
     const nextTxt = rp.next
       ? (rp.blockedByGate ? t('home.gate', { rank: this.rankName(rp.next), need: this.gateText(rp.next) }) : t('home.next', { xp: rp.xpToNext, rank: this.rankName(rp.next) }))
       : '★';
-    const mastered = Object.entries(this.profile.mastered);
-    const body = h('div', { class: 'page' },
-      h('section', { class: 'hero card' },
-        h('div', {},
-          h('h2', {}, t('home.hello', { name: this.profile.name })),
-          h('p', { class: 'dim' }, t('home.continue')),
-          h('div', { class: 'row' }, h('span', { class: 'chip' }, `🔥 ${t('home.streak', { n: this.profile.streak })}`), h('span', { class: 'chip' }, t('home.xp', { xp: this.profile.xp })))),
-        h('div', { class: 'rankcard' },
-          h('div', { class: 'rankname' }, `${this.rankName(rp.rank)} ${['I', 'II', 'III'][rp.tier - 1]}`),
-          h('div', { class: 'bar' }, h('i', { style: { width: Math.round(rp.fraction * 100) + '%' } })),
-          h('small', {}, nextTxt))),
-      h('h3', {}, t('home.suggest')),
-      h('div', { class: 'cards' }, ...sugg.map(({ p, d }) => this.pieceCard(p, d))),
-      h('h3', {}, t('home.recent')),
-      mastered.length ? h('div', { class: 'cards' }, ...mastered.map(([id, m]) => h('div', { class: 'card mini' }, h('b', {}, m.title), h('small', {}, `★ ${Math.round(m.accuracy * 100)}% · ${m.difficulty.toFixed(1)}`)))) : h('p', { class: 'dim' }, t('home.none')));
+    // entry menu (redesign): continue, import, games / pieces / warm-up, goal, streak, resume
+    const last = this.imports[0] ?? sugg[0]?.p;
+    const fresh = this.profile.xp === 0 && !this.imports.length;
+    const body = homeScreen({
+      name: this.profile.name, streak: this.profile.streak, today: today(), goal: 30,
+      continueLabel: fresh || !sugg[0] ? null : sugg[0].p.title,
+      resume: last ? { title: last.title, detail: `${last.measures.length} ${t('lbl.bars').toLowerCase()}`, pct: this.profile.mastered[last.id] ? 1 : 0 } : null,
+      onContinue: () => { if (sugg[0]) this.intro(sugg[0].p); }, onGames: () => this.games(), onPieces: () => this.library(),
+      onWarmup: () => { if (sugg[0]) this.warmup(sugg[0].p); }, onResume: () => { if (last) this.intro(last); },
+      onFile: async (n, b) => { try { if (/.pdf$/i.test(n)) await this.importPdf(n, b); else this.importFile(n, b); } catch (e) { this.toast(t('lib.error', { msg: (e as Error).message }), 'bad', 6000); } },
+    });
+    void nextTxt;
     void assist;
     this.shell('home', body);
   }

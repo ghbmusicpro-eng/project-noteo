@@ -170,3 +170,8 @@ function play(li: number, award: (xp: number) => void, rerender: () => void): HT
   render();
   return root;
 }
+
+/** For the learning path: titles, types, tiers, tier names, bosses; stars; and a way to start a level. */
+export const levelInfo = () => { const L = tr(); return MAKE.map((_, i) => ({ title: L.lv[i], type: L.types[i], tier: TIER[i], tierName: L.tiers[TIER[i]], boss: BOSS[i] })); };
+export const levelStars = load;
+export const startLevel = play;

@@ -21,6 +21,8 @@ import { tempoFader } from './tempo-fader';
 import { levelsScreen } from './levels';
 import { gamesScreen } from './games';
 import { homeScreen, addDailyXp } from './home';
+import { pathScreen } from './path';
+import { startLevel } from './levels';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
 import { makeWarp } from '../core/tempo';
@@ -137,7 +139,7 @@ export class App {
     const rp = rankProgress(this.profile);
     const nav = h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './noteo/noto-g.svg', alt: '' }), h('span', {}, 'note', h('span', { style: { color: 'var(--orange)' } }, 'o'))),
-      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['levels', 'nav.levels', () => this.levels()], ['games', 'nav.games', () => this.games()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
+      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['levels', 'nav.levels', () => this.learn()], ['games', 'nav.games', () => this.games()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
         h('button', { class: 'tab' + (active === id ? ' on' : ''), onclick: fn as () => void }, t(k as string)))),
       h('div', { class: 'langs' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'lg' + (getLang() === l ? ' on' : ''), title: { en: 'English', fr: 'Français', es: 'Español' }[l], onclick: () => { if (getLang() === l) return; this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.view?.(); } }, l.toUpperCase()))),
       h('button', { class: 'modebtn' + (this.settings.mode === 'kid' ? ' kid' : ''), title: t('set.mode'), onclick: () => { this.settings.mode = this.settings.mode === 'kid' ? 'adult' : 'kid'; if (this.settings.mode === 'kid') this.settings.showNames = true; this.save(); this.applyMode(); this.view?.(); } }, t('set.mode.' + this.settings.mode)),
@@ -149,6 +151,21 @@ export class App {
   instCatalog: InstrumentInfo[] = [];
   private view: (() => void) | null = null;
   private rankName = (r: RankDef) => t('rank.' + r.id);
+
+  /** Learning path: units of lessons + imported pieces as passage lessons. */
+  pendingPassage: [number, number] | null = null;
+  learn() {
+    this.view = () => this.learn();
+    const rp = rankProgress(this.profile);
+    this.shell('levels', pathScreen({
+      today: today(), streak: this.profile.streak, xp: this.profile.xp,
+      rankLabel: `${t('rank.' + rp.rank.id)} ${['I', 'II', 'III'][rp.tier - 1]}`, rankPct: rp.fraction,
+      pieces: this.imports, mastered: (id) => !!this.profile.mastered[id],
+      onLevel: (i) => { this.shell('levels', startLevel(i, (x) => this.award(x), () => this.learn())); },
+      onPassage: (p, ps) => { this.pendingPassage = [ps.firstMeasure, ps.lastMeasure]; this.practice(p); },
+      nav: [() => this.learn(), () => this.games(), () => this.library(), () => { const p = this.imports[0] ?? LIBRARY[0]; this.warmup(p); }, () => this.rankScreen(), () => this.settingsScreen()],
+    }));
+  }
 
   /** Levels prototype: 4 mini-game levels on a small tiered map. */
   levels() { this.view = () => this.levels(); this.shell('levels', levelsScreen((x) => this.award(x), () => this.levels(), this.inputs)); }
@@ -221,7 +238,7 @@ export class App {
       name: this.profile.name, streak: this.profile.streak, today: today(), goal: 30,
       continueLabel: fresh || !sugg[0] ? null : sugg[0].p.title,
       resume: last ? { title: last.title, detail: `${last.measures.length} ${t('lbl.bars').toLowerCase()}`, pct: this.profile.mastered[last.id] ? 1 : 0 } : null,
-      onContinue: () => { if (sugg[0]) this.intro(sugg[0].p); }, onGames: () => this.games(), onPieces: () => this.library(),
+      onContinue: () => this.learn(), onGames: () => this.games(), onPieces: () => this.library(),
       onWarmup: () => { if (sugg[0]) this.warmup(sugg[0].p); }, onResume: () => { if (last) this.intro(last); },
       onFile: async (n, b) => { try { if (/.pdf$/i.test(n)) await this.importPdf(n, b); else this.importFile(n, b); } catch (e) { this.toast(t('lib.error', { msg: (e as Error).message }), 'bad', 6000); } },
     });
@@ -480,6 +497,7 @@ export class App {
     const ps = new PracticeSession(p, assist);
     ps.slowOpts = this.settings.slowRetry ? { after: this.settings.slowAfter, pct: this.settings.slowPct } : undefined;
     ps.setSize(4);
+    if (this.pendingPassage) { ps.setCustom(this.pendingPassage[0], this.pendingPassage[1]); this.pendingPassage = null; }
     const piece = p;
     const d = difficulty(p);
     let layout: Layout | null = null;

@@ -149,7 +149,7 @@ export class App {
   private rankName = (r: RankDef) => t('rank.' + r.id);
 
   /** Levels prototype: 4 mini-game levels on a small tiered map. */
-  levels() { this.view = () => this.levels(); this.shell('levels', levelsScreen((x) => this.award(x), () => this.levels())); }
+  levels() { this.view = () => this.levels(); this.shell('levels', levelsScreen((x) => this.award(x), () => this.levels(), this.inputs)); }
 
   private award(xp: number) {
     const r = addXp(this.profile, xp);

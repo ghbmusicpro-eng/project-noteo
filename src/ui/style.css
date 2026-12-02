@@ -236,3 +236,14 @@ html.kid .lv-label b{color:#1e1b2e}
 .lv-count{min-width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:800;background:#1e1b2e;color:#fff}
 .lv-count.beat{animation:lvbeat .25s ease-out}
 @keyframes lvbeat{from{transform:scale(1.35);background:var(--accent)}to{transform:none}}
+.lv-sig{font-size:64px;line-height:1;letter-spacing:6px;font-family:Bravura,serif;color:#1e1b2e;padding:10px 0}
+.lv-game-card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:18px 20px;border-radius:18px;background:var(--ink);color:var(--bg);text-align:left}
+.lv-game-card b{font-size:20px}.lv-game-card span{opacity:.8}
+html.kid .lv-game-card{background:linear-gradient(135deg,#FF6B57,#9B5DE5);color:#fff}
+.cr{max-width:940px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.cr-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.cr-hud{font-weight:700;font-variant-numeric:tabular-nums}
+.cr-target{display:flex;align-items:baseline;gap:10px}.cr-target b{font-size:34px;color:var(--accent)}
+.cr-canvas{width:100%;height:auto;border-radius:18px;box-shadow:var(--shadow);background:#F4F5F1}
+.cr-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.cr-opt{height:58px;font-size:18px;font-weight:700;background:var(--panel);border:2px solid var(--border);border-radius:14px}

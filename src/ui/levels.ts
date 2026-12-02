@@ -8,6 +8,8 @@
 import { h } from './dom';
 import { playNote, click, audio } from '../io/audio';
 import { getLang } from '../i18n/strings';
+import { sfx } from './sfx';
+import { chordRunner } from './chordrun';
 
 const KEY = 'noteo.levels.v1';
 const load = (): number[] => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
@@ -19,6 +21,13 @@ const T = {
   es: { names: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], title: 'Niveles', intro: 'Prototipo: 4 niveles, 2 etapas. Supera un nivel para desbloquear el siguiente.', tiers: ['Etapa 1 · Leer y escuchar', 'Etapa 2 · Ritmo y dinámica'], lv: ['Encuentra la nota', 'Escucha y elige', 'El ritmo correcto', 'Desafío: piano o forte'], types: ['Lectura', 'Oído', 'Ritmo', 'Dinámica'], locked: 'Bloqueado', q1: '¿Qué nota es esta?', q2: 'Escucha: ¿qué nota sigue al Do?', q3: 'Escucha: ¿qué ritmo oyes?', q4: 'Esta frase se toca…', soft: 'p (suave)', loud: 'f (fuerte)', was: 'Era {x}.', wasSoft: 'Era piano: tocado suave.', wasLoud: 'Era forte: tocado con fuerza.', listen: '▶ Escuchar', again: '↻ Repetir', bravo: '¡Bien hecho!', streak: '¡Bien, racha ×{n}!', almost: '¡Casi!', cont: 'Continuar', result: 'Ver el resultado', question: 'pregunta {i}/{n}', passed: '¡Nivel superado!', bossPassed: '¡Desafío superado!', retry: '¿Otro intento?', score: '{r}/{n} aciertos · mejor racha ×{b}', unlocked: 'Nivel {n} desbloqueado: {t}', back: 'Volver al mapa', replay: 'Repetir nivel', quit: 'Salir', count: 'Cuenta' },
 };
 type Lang = keyof typeof T;
+const X = {
+  en: { lv: ['Hear the interval', 'Major or minor?', 'Key signatures', 'Challenge: count the beats'], types: ['Ear', 'Ear', 'Reading', 'Rhythm'], tier: 'Tier 3 · Intervals, chords, keys', q5: 'Listen: which interval?', ints: ['2nd', '3rd', '5th', 'Octave'], q6: 'Listen: major or minor chord?', maj: 'Major', min: 'Minor', q7: 'Which major key has this key signature?', q8: 'How many beats?', games: 'Mini-games', run: 'Chord Runner', runSub: 'Jump by playing chords' },
+  fr: { lv: ['Entends l’intervalle', 'Majeur ou mineur ?', 'Les armures', 'Épreuve : compte les temps'], types: ['Oreille', 'Oreille', 'Lecture', 'Rythme'], tier: 'Palier 3 · Intervalles, accords, tonalités', q5: 'Écoute : quel intervalle ?', ints: ['Seconde', 'Tierce', 'Quinte', 'Octave'], q6: 'Écoute : accord majeur ou mineur ?', maj: 'Majeur', min: 'Mineur', q7: 'Quelle tonalité majeure a cette armure ?', q8: 'Combien de temps ?', games: 'Mini-jeux', run: 'Chord Runner', runSub: 'Saute en jouant des accords' },
+  es: { lv: ['Oye el intervalo', '¿Mayor o menor?', 'Armaduras', 'Desafío: cuenta los tiempos'], types: ['Oído', 'Oído', 'Lectura', 'Ritmo'], tier: 'Etapa 3 · Intervalos, acordes, tonalidades', q5: 'Escucha: ¿qué intervalo?', ints: ['Segunda', 'Tercera', 'Quinta', 'Octava'], q6: 'Escucha: ¿acorde mayor o menor?', maj: 'Mayor', min: 'Menor', q7: '¿Qué tonalidad mayor tiene esta armadura?', q8: '¿Cuántos tiempos?', games: 'Minijuegos', run: 'Chord Runner', runSub: 'Salta tocando acordes' },
+};
+for (const k of Object.keys(T) as Lang[]) { T[k].lv.push(...X[k].lv); T[k].types.push(...X[k].types); T[k].tiers.push(X[k].tier); }
+const xr = () => X[(getLang() as Lang) in X ? (getLang() as Lang) : 'en'];
 const tr = () => T[(getLang() as Lang) in T ? (getLang() as Lang) : 'en'];
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 
@@ -58,11 +67,33 @@ const MAKE: (() => Q[])[] = [
     const L = tr(), loud = Math.random() < 0.5;
     return { prompt: L.q4, meter: true, play: (s: number) => [60, 64, 67, 72].forEach((m, j) => playNote(m, s + j * SPB, SPB * 0.9, loud ? 0.95 : 0.3)), options: [L.soft, L.loud], answer: loud ? L.loud : L.soft, why: loud ? L.wasLoud : L.wasSoft };
   }),
+  () => Array.from({ length: 5 }, () => {
+    const E = xr(), k = Math.floor(Math.random() * 4), semis = [2, 4, 7, 12][k], r = 55 + Math.floor(Math.random() * 8);
+    return { prompt: E.q5, meter: true, play: (s: number) => { playNote(r, s, SPB * 0.9, 0.7); playNote(r + semis, s + SPB, SPB * 1.8, 0.7); }, options: E.ints, answer: E.ints[k], why: fill(tr().was, { x: E.ints[k] }) };
+  }),
+  () => Array.from({ length: 5 }, () => {
+    const E = xr(), maj = Math.random() < 0.5, r = 55 + Math.floor(Math.random() * 8), iv = maj ? [0, 4, 7] : [0, 3, 7];
+    return { prompt: E.q6, meter: true, play: (s: number) => { iv.forEach((x, j) => playNote(r + x, s + j * SPB * 0.5, SPB * 0.5, 0.65)); iv.forEach((x) => playNote(r + x, s + 2 * SPB, SPB * 2, 0.6)); }, options: [E.maj, E.min], answer: maj ? E.maj : E.min, why: fill(tr().was, { x: maj ? E.maj : E.min }) };
+  }),
+  () => Array.from({ length: 5 }, () => {
+    const E = xr(), N = tr().names, n = 1 + Math.floor(Math.random() * 4), sharp = Math.random() < 0.5;
+    const keys = sharp ? [N[4], N[1], N[5], N[2]] : [N[3], N[6] + '♭', N[2] + '♭', N[5] + '♭'];
+    const sig = (sharp ? '♯' : '♭').repeat(n);
+    return { prompt: E.q7, visual: () => h('div', { class: 'lv-sig' }, sig), options: keys, answer: keys[n - 1], why: fill(tr().was, { x: keys[n - 1] }) };
+  }),
+  () => Array.from({ length: 5 }, () => {
+    const E = xr(), V: [string, number][] = [['♩', 1], ['♪', 0.5], ['𝅗𝅥', 2], ['♩.', 1.5]];
+    const a = V[Math.floor(Math.random() * 4)], b = V[Math.floor(Math.random() * 4)], sum = a[1] + b[1];
+    const fmt = (x: number) => (getLang() === 'en' ? String(x) : String(x).replace('.', ','));
+    const opts = [...new Set([sum, sum + 0.5, sum - 0.5 > 0 ? sum - 0.5 : sum + 1, sum + 1])].slice(0, 4).map(fmt).sort();
+    return { prompt: E.q8, visual: () => h('div', { class: 'lv-sig' }, a[0] + ' + ' + b[0]), options: opts, answer: fmt(sum), why: fill(tr().was, { x: fmt(sum) }) };
+  }),
 ];
-const TIER = [0, 0, 1, 1], BOSS = [false, false, false, true];
-const OFFSET = ['8%', '52%', '70%', '30%'];
+const TIER = [0, 0, 1, 1, 2, 2, 2, 2], BOSS = [false, false, false, true, false, false, false, true];
+const OFFSET = ['8%', '52%', '70%', '30%', '10%', '48%', '72%', '36%'];
 
-export function levelsScreen(award: (xp: number) => void, rerender: () => void): HTMLElement {
+type Inputs = Parameters<typeof chordRunner>[0];
+export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement {
   const L = tr(), stars = load();
   const map = h('div', { class: 'lv-map' });
   map.append(h('div', { class: 'lv-scene', 'aria-hidden': 'true' }));
@@ -73,7 +104,10 @@ export function levelsScreen(award: (xp: number) => void, rerender: () => void):
       onclick: () => { if (!locked) map.parentElement!.replaceWith(play(i, award, rerender)); } }, BOSS[i] ? '🏆' : String(i + 1));
     map.append(h('div', { class: 'lv-step', style: { marginLeft: OFFSET[i] } }, node, h('div', { class: 'lv-label' }, h('b', {}, L.lv[i]), h('span', {}, done ? '★'.repeat(stars[i]) + '☆'.repeat(3 - stars[i]) : locked ? L.locked : L.types[i]))));
   });
-  return h('div', { class: 'page lv' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro), map);
+  const E = xr();
+  const page = h('div', { class: 'page lv' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro), map);
+  if (inputs) page.append(h('h3', {}, E.games), h('button', { class: 'lv-game-card', onclick: () => page.replaceWith(chordRunner(inputs, award, rerender)) }, h('b', {}, '🎹 ' + E.run), h('span', {}, E.runSub)));
+  return page;
 }
 
 function play(li: number, award: (xp: number) => void, rerender: () => void): HTMLElement {
@@ -110,8 +144,8 @@ function play(li: number, award: (xp: number) => void, rerender: () => void): HT
       const ok = o === q.answer;
       (e.currentTarget as HTMLElement).classList.add(ok ? 'ok' : 'bad');
       opts.querySelectorAll('button').forEach((b) => { if (b.textContent === q.answer) b.classList.add('ok'); });
-      if (ok) { right++; combo++; best = Math.max(best, combo); const g = combo >= 3 ? 10 : 5; xp += g; fb.className = 'lv-fb good'; fb.replaceChildren(h('b', {}, combo >= 3 ? fill(L.streak, { n: combo }) : L.bravo), h('span', { class: 'lv-xp' }, `+${g} XP`)); }
-      else { combo = 0; card.classList.add('shake'); fb.className = 'lv-fb bad'; fb.replaceChildren(h('b', {}, L.almost), h('span', {}, q.why)); }
+      if (ok) { sfx('right'); right++; combo++; best = Math.max(best, combo); const g = combo >= 3 ? 10 : 5; xp += g; fb.className = 'lv-fb good'; fb.replaceChildren(h('b', {}, combo >= 3 ? fill(L.streak, { n: combo }) : L.bravo), h('span', { class: 'lv-xp' }, `+${g} XP`)); }
+      else { sfx('wrong'); combo = 0; card.classList.add('shake'); fb.className = 'lv-fb bad'; fb.replaceChildren(h('b', {}, L.almost), h('span', {}, q.why)); }
       fb.append(h('button', { class: 'primary', onclick: () => { i++; render(); } }, i === qs.length - 1 ? L.result : L.cont));
     } }, o));
     root.replaceChildren(h('div', { class: 'lv-head' }, h('button', { onclick: () => { stopAll(); rerender(); }, 'aria-label': L.quit }, '✕'), bar, h('span', { class: 'chip' }, `🔥 ×${combo}`), h('span', { class: 'chip' }, `+${xp} XP`)),
@@ -122,6 +156,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void): HT
     const pass = right >= 3, st = !pass ? 0 : right === qs.length ? 3 : right >= 4 ? 2 : 1;
     const s = load(); if (st > (s[li] ?? 0)) { s[li] = st; save(s); }
     const bonus = pass ? 20 : 0;
+    if (pass) sfx('level-passed');
     award(xp + bonus);
     const next = pass && li + 1 < MAKE.length;
     root.replaceChildren(h('div', { class: 'lv-end' },

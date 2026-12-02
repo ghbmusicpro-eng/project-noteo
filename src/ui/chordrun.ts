@@ -6,6 +6,7 @@
 import { h } from './dom';
 import { getLang } from '../i18n/strings';
 import { sfx } from './sfx';
+import { drawScene, drawMascot } from './scenery';
 
 type Inputs = { on: (fn: (m: number) => void) => () => void; onOff: (fn: (m: number) => void) => () => void };
 type Fam = 'triad' | 'inv' | 'sev' | 'nine';
@@ -59,7 +60,7 @@ export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: (
     root.replaceChildren(h('div', { class: 'cr-top' }, hud, target), cv, opts);
     const kid = document.documentElement.classList.contains('kid');
     const col = kid ? { bg: '#D9F5C9', ink: '#1e1b2e', run: '#FF6B57', block: '#4D8DFF' } : { bg: '#F4F5F1', ink: '#15171A', run: '#C93C0E', block: '#15171A' };
-    let speed = [150, 200, 260][diff], lives = 3, score = 0, jumpT = -1, last = performance.now(), raf = 0, ended = false, flash = 0;
+    let dist = 0, speed = [150, 200, 260][diff], lives = 3, score = 0, jumpT = -1, last = performance.now(), raf = 0, ended = false, flash = 0;
     const GOAL = 15;
     const obs: { x: number; chord: Chord; done: boolean; hit: boolean }[] = [];
     const spawn = (x: number) => obs.push({ x, chord: makeChord([...fams], diff), done: false, hit: false });
@@ -97,6 +98,7 @@ export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: (
       if (!root.isConnected) return stop();
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       for (const o of obs) o.x -= speed * dt;
+      dist += speed * dt;
       for (const o of obs) if (!o.done && o.x < RX + 10) { o.done = true; o.hit = true; lives--; flash = 0.4; sfx('wrong', 0.6); showTarget(); }
       if (obs.length && obs[0].x < -60) obs.shift();
       const lastO = obs[obs.length - 1];
@@ -105,15 +107,10 @@ export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: (
       if (jumpT >= 0) { jumpT += dt / 0.7; if (jumpT >= 1) jumpT = -1; }
       flash = Math.max(0, flash - dt);
       // draw: background staff, ground, runner (a note-head character), blocks with chord labels
-      ctx.fillStyle = flash > 0 ? '#FDE4E1' : col.bg; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(21,23,26,.08)'; ctx.lineWidth = 1;
-      for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.moveTo(0, 50 + k * 14); ctx.lineTo(W, 50 + k * 14); ctx.stroke(); }
-      ctx.strokeStyle = col.ink; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, GROUND); ctx.lineTo(W, GROUND); ctx.stroke();
+      drawScene(ctx, W, H, GROUND, dist);
+      if (flash > 0) { ctx.fillStyle = 'rgba(229,72,77,.25)'; ctx.fillRect(0, 0, W, H); }
       const y = GROUND - 26 - (jumpT >= 0 ? Math.sin(jumpT * Math.PI) * 110 : 0), bob = jumpT < 0 ? Math.sin(now / 90) * 2 : 0;
-      ctx.fillStyle = col.run; ctx.beginPath(); ctx.ellipse(RX, y + bob, 22, 17, -0.35, 0, Math.PI * 2); ctx.fill();
-      ctx.fillRect(RX + 17, y + bob - 58, 5, 56);
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(RX + 8, y + bob - 5, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = col.ink; ctx.beginPath(); ctx.arc(RX + 9, y + bob - 5, 2.4, 0, Math.PI * 2); ctx.fill();
+      drawMascot(ctx, RX, y + bob, 20, flash > 0);
       for (const o of obs) {
         ctx.fillStyle = o.hit ? '#e5484d' : o.done ? 'rgba(21,23,26,.25)' : col.block;
         ctx.fillRect(o.x - 14, GROUND - 46, 28, 46);

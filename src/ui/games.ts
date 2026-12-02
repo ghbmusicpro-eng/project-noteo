@@ -8,12 +8,13 @@ import { getLang } from '../i18n/strings';
 import { playNote, audio } from '../io/audio';
 import { sfx } from './sfx';
 import { chordRunner } from './chordrun';
+import { noteCrossing } from './crossing';
 
 type Inputs = Parameters<typeof chordRunner>[0];
 const G = {
-  en: { title: 'Games', intro: 'Short games to train your ear and your theory.', names: ['C', 'D', 'E', 'F', 'G', 'A', 'B'], ints: ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'M6', 'Octave'], g: [['Interval Bubbles', 'Hear two notes, pop the right interval', 'Intervals'], ['Scale Builder', 'Click the notes of the scale in order', 'Scales'], ['Chord Memory', 'Match each chord with its notes', 'Chords'], ['Chord Runner', 'Jump by playing chords', 'Chords']], scales: ['major', 'minor', 'major pentatonic'], build: 'Build', time: 'Time', score: 'Score', moves: 'Moves', listen: '▶ Listen again', play: 'Play', back: 'Back', again: 'Play again', done: 'Well done!', over: 'Time is up!', next: 'Next scale' },
-  fr: { title: 'Jeux', intro: 'Des petits jeux pour entraîner ton oreille et ta théorie.', names: ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ints: ['2de m', '2de M', '3ce m', '3ce M', '4te j', '5te j', '6te M', 'Octave'], g: [['Bulles d’intervalles', 'Écoute deux notes, éclate le bon intervalle', 'Intervalles'], ['Construis la gamme', 'Clique les notes de la gamme dans l’ordre', 'Gammes'], ['Mémo d’accords', 'Associe chaque accord à ses notes', 'Accords'], ['Chord Runner', 'Saute en jouant des accords', 'Accords']], scales: ['majeure', 'mineure', 'pentatonique majeure'], build: 'Construis', time: 'Temps', score: 'Score', moves: 'Coups', listen: '▶ Réécouter', play: 'Jouer', back: 'Retour', again: 'Rejouer', done: 'Bravo !', over: 'Temps écoulé !', next: 'Gamme suivante' },
-  es: { title: 'Juegos', intro: 'Juegos cortos para entrenar el oído y la teoría.', names: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ints: ['2ª m', '2ª M', '3ª m', '3ª M', '4ª J', '5ª J', '6ª M', '8ª'], g: [['Burbujas de intervalos', 'Oye dos notas, revienta el intervalo', 'Intervalos'], ['Construye la escala', 'Haz clic en las notas de la escala en orden', 'Escalas'], ['Memoria de acordes', 'Une cada acorde con sus notas', 'Acordes'], ['Chord Runner', 'Salta tocando acordes', 'Acordes']], scales: ['mayor', 'menor', 'pentatónica mayor'], build: 'Construye', time: 'Tiempo', score: 'Puntos', moves: 'Jugadas', listen: '▶ Repetir', play: 'Jugar', back: 'Volver', again: 'Otra vez', done: '¡Bien hecho!', over: '¡Se acabó el tiempo!', next: 'Siguiente escala' },
+  en: { title: 'Games', intro: 'Short games to train your ear and your theory.', names: ['C', 'D', 'E', 'F', 'G', 'A', 'B'], ints: ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'M6', 'Octave'], g: [['Note Crossing', 'Cross the roads by answering theory questions', 'Intervals · chords · scales · keys'], ['Interval Bubbles', 'Hear two notes, pop the right interval', 'Intervals'], ['Scale Builder', 'Click the notes of the scale in order', 'Scales'], ['Chord Memory', 'Match each chord with its notes', 'Chords'], ['Chord Runner', 'Jump by playing chords', 'Chords']], scales: ['major', 'minor', 'major pentatonic'], how: ['', 'Listen to the two notes (replay them if needed) and pop the bubble naming the distance between them. 60 seconds: go for as many as you can.', 'Click every note of the scale from the root up to the octave, in order. Major: tone-tone-semitone-tone-tone-tone-semitone.', 'Turn two cards: a chord name and its notes. Find all 6 pairs in as few moves as possible.'], build: 'Build', time: 'Time', score: 'Score', moves: 'Moves', listen: '▶ Listen again', play: 'Play', back: 'Back', again: 'Play again', done: 'Well done!', over: 'Time is up!', next: 'Next scale' },
+  fr: { title: 'Jeux', intro: 'Des petits jeux pour entraîner ton oreille et ta théorie.', names: ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ints: ['2de m', '2de M', '3ce m', '3ce M', '4te j', '5te j', '6te M', 'Octave'], g: [['Traversée des notes', 'Traverse les routes en répondant à des questions de théorie', 'Intervalles · accords · gammes · armures'], ['Bulles d’intervalles', 'Écoute deux notes, éclate le bon intervalle', 'Intervalles'], ['Construis la gamme', 'Clique les notes de la gamme dans l’ordre', 'Gammes'], ['Mémo d’accords', 'Associe chaque accord à ses notes', 'Accords'], ['Chord Runner', 'Saute en jouant des accords', 'Accords']], scales: ['majeure', 'mineure', 'pentatonique majeure'], how: ['', 'Écoute les deux notes (réécoute si besoin) et éclate la bulle qui nomme l’écart entre elles. 60 secondes : un maximum de bonnes réponses.', 'Clique chaque note de la gamme, de la tonique jusqu’à l’octave, dans l’ordre. Majeure : ton-ton-demi-ton-ton-ton-ton-demi-ton.', 'Retourne deux cartes : un nom d’accord et ses notes. Trouve les 6 paires en un minimum de coups.'], build: 'Construis', time: 'Temps', score: 'Score', moves: 'Coups', listen: '▶ Réécouter', play: 'Jouer', back: 'Retour', again: 'Rejouer', done: 'Bravo !', over: 'Temps écoulé !', next: 'Gamme suivante' },
+  es: { title: 'Juegos', intro: 'Juegos cortos para entrenar el oído y la teoría.', names: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ints: ['2ª m', '2ª M', '3ª m', '3ª M', '4ª J', '5ª J', '6ª M', '8ª'], g: [['Cruce de notas', 'Cruza las carreteras respondiendo preguntas de teoría', 'Intervalos · acordes · escalas · armaduras'], ['Burbujas de intervalos', 'Oye dos notas, revienta el intervalo', 'Intervalos'], ['Construye la escala', 'Haz clic en las notas de la escala en orden', 'Escalas'], ['Memoria de acordes', 'Une cada acorde con sus notas', 'Acordes'], ['Chord Runner', 'Salta tocando acordes', 'Acordes']], scales: ['mayor', 'menor', 'pentatónica mayor'], how: ['', 'Escucha las dos notas (repítelas si hace falta) y revienta la burbuja con la distancia entre ellas. 60 segundos: todas las que puedas.', 'Haz clic en cada nota de la escala, de la tónica a la octava, en orden. Mayor: tono-tono-semitono-tono-tono-tono-semitono.', 'Gira dos cartas: un acorde y sus notas. Encuentra las 6 parejas con el menor número de jugadas.'], build: 'Construye', time: 'Tiempo', score: 'Puntos', moves: 'Jugadas', listen: '▶ Repetir', play: 'Jugar', back: 'Volver', again: 'Otra vez', done: '¡Bien hecho!', over: '¡Se acabó el tiempo!', next: 'Siguiente escala' },
 };
 const tr = () => G[(getLang() as keyof typeof G) in G ? (getLang() as keyof typeof G) : 'en'];
 const SPELL: [number, string][] = [[0, ''], [1, '♭'], [1, ''], [2, '♭'], [2, ''], [3, ''], [4, '♭'], [4, ''], [5, '♭'], [5, ''], [6, '♭'], [6, '']];
@@ -30,7 +31,7 @@ const icon = (i: number) => { const s = h('span', { class: 'gm-icon', 'aria-hidd
 
 export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerender: () => void): HTMLElement {
   const L = tr();
-  const open = (i: number) => page.replaceWith([bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](award, rerender));
+  const open = (i: number) => page.replaceWith([noteCrossing, bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](award, rerender));
   const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),
     h('div', { class: 'gm-grid' }, ...L.g.map(([t, sub, tag], i) => h('button', { class: `gm-card c${i}`, onclick: () => open(i) }, icon(i), h('span', { class: 'gm-tag' }, tag), h('b', {}, t), h('span', { class: 'gm-sub' }, sub), h('span', { class: 'gm-go' }, L.play + ' →')))));
   return page;
@@ -41,7 +42,7 @@ const endScreen = (title: string, line: string, xp: number, won: boolean, again:
   return h('div', { class: 'lv-end' }, h('div', { class: 'lv-stars' }, won ? '★★★' : '★☆☆'), h('h2', {}, title), h('p', {}, line), h('div', { class: 'lv-xp big' }, `+${xp} XP`),
     h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: again }, tr().again), h('button', { onclick: back }, tr().back)));
 };
-const head = (back: () => void, title: string, ...right: HTMLElement[]) => h('div', { class: 'gm-head' }, h('button', { onclick: back, 'aria-label': tr().back }, '✕'), h('b', {}, title), h('span', { style: { flex: '1' } }), ...right);
+const head = (back: () => void, title: string, ...right: HTMLElement[]) => { const i = tr().g.findIndex((g) => g[0] === title); return h('div', {}, h('div', { class: 'gm-head' }, h('button', { onclick: back, 'aria-label': tr().back }, '✕'), h('b', {}, title), h('span', { style: { flex: '1' } }), ...right), tr().how[i] ? h('p', { class: 'gm-explain' }, tr().how[i]) : ''); };
 
 /** 1. Interval Bubbles: 60 s, hear two notes, pop the bubble with the right interval. */
 function bubbles(award: (xp: number) => void, back: () => void): HTMLElement {
@@ -63,7 +64,7 @@ function bubbles(award: (xp: number) => void, back: () => void): HTMLElement {
     hear();
   };
   scoreEl.textContent = `${L.score} 0`;
-  root.append(head(back, L.g[0][0], scoreEl), timeEl, h('button', { class: 'lv-listen', onclick: hear }, L.listen), field);
+  root.append(head(back, L.g[1][0], scoreEl), timeEl, h('button', { class: 'lv-listen', onclick: hear }, L.listen), field);
   const t = setInterval(() => {
     if (!root.isConnected) return clearInterval(t);
     left--; (timeEl.firstChild as HTMLElement).style.width = `${(left / 60) * 100}%`;
@@ -94,7 +95,7 @@ function scales(award: (xp: number) => void, back: () => void): HTMLElement {
       keys.append(w);
       if (![4, 11].includes(m % 12) && m < 84) keys.append(h('button', { class: 'gm-black', style: { left: `${((i + 1) / whites.length) * 100 - 1.8}%` }, 'aria-label': pc(m + 1), onclick: (e: Event) => press(m + 1, e.currentTarget as HTMLElement) }));
     });
-    root.replaceChildren(head(back, L.g[1][0], h('span', { class: 'chip' }, `${n + 1}/5`)), h('div', { class: 'gm-ask' }, h('small', {}, L.build), h('b', {}, `${pc(r)} ${L.scales[type]}`)), keys);
+    root.replaceChildren(head(back, L.g[2][0], h('span', { class: 'chip' }, `${n + 1}/5`)), h('div', { class: 'gm-ask' }, h('small', {}, L.build), h('b', {}, `${pc(r)} ${L.scales[type]}`)), keys);
   };
   one();
   return root;
@@ -119,6 +120,6 @@ function memory(award: (xp: number) => void, back: () => void): HTMLElement {
       if (found === pairs.length) setTimeout(() => { const xp = Math.max(15, 60 - (moves - 6) * 3); award(xp); root.replaceChildren(endScreen(L.done, `${L.moves}: ${moves}`, xp, true, () => root.replaceWith(memory(award, back)), back)); }, 700); }
     else { sfx('wrong', 0.5); lock = true; setTimeout(() => { for (const x of [a, b]) { x.el.classList.remove('up'); x.el.textContent = ''; } lock = false; }, 800); }
   } }, '')));
-  root.append(head(back, L.g[2][0], movesEl), grid);
+  root.append(head(back, L.g[3][0], movesEl), grid);
   return root;
 }

@@ -250,7 +250,7 @@ html.kid .lv-game-card{background:linear-gradient(135deg,#FF6B57,#9B5DE5);color:
 
 /* games section: sober cards for adults, candy colours in kids' mode */
 .gm,.gm-game{max-width:960px;margin:0 auto}
-.gm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-top:10px}
+.gm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-top:10px}
 .gm-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:20px;min-height:200px;border-radius:22px;background:var(--panel);color:var(--ink);border:1px solid var(--border);overflow:hidden}
 .gm-card::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:var(--gc)}
 .gm-card.c0{--gc:#C93C0E}.gm-card.c1{--gc:#1E5A4C}.gm-card.c2{--gc:#F2B705}.gm-card.c3{--gc:#15171A}
@@ -288,3 +288,9 @@ html.kid .gm-white.ok,html.kid .gm-black.ok{background:#FFB020}
 .gm-cardm.match{background:#2fbf71;color:#fff;border-color:#2fbf71}
 html.kid .gm-cardm{background:#9B5DE5;color:#fff}html.kid .gm-cardm.kv:not(.up){background:#4D8DFF}html.kid .gm-cardm.match{background:#2FBF71}
 @media (max-width:640px){.gm-field,.gm-mem{grid-template-columns:repeat(2,1fr)}}
+
+.gm-explain{background:var(--panel2);border-radius:14px;padding:12px 14px;line-height:1.5;margin:6px 0 0}
+.gm-explain p{margin:0 0 6px}
+.xc-q{font-size:22px;font-weight:800;text-align:center}
+.xc-why{min-height:24px;padding:10px 14px;border-radius:12px;background:#fde4e1;color:#6e1209}
+.xc-why:empty{display:none}

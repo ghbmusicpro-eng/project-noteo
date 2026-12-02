@@ -17,15 +17,22 @@ const SOON: L3 = { en: 'Coming soon', fr: 'Bientôt', es: 'Próximamente' };
 const TITLE: L3 = { en: 'Video lessons', fr: 'Leçons vidéo', es: 'Lecciones en vídeo' };
 const SUB: L3 = { en: 'Pick a category and learn at your pace.', fr: 'Choisis une catégorie et apprends à ton rythme.', es: 'Elige una categoría y aprende a tu ritmo.' };
 
-const VIDEO_SRC: Record<keyof L3, string> = {
-  en: '/videos/noteo_intro_piano_EN_voice_music.mp4',
-  fr: '/videos/noteo_intro_piano_fr.mp4',
-  es: '/videos/noteo_intro_piano_es.mp4',
+const VIDEO_SRC: Record<string, Record<keyof L3, string>> = {
+  'intro': {
+    en: '/videos/noteo_intro_piano_EN_voice_music.mp4',
+    fr: '/videos/noteo_intro_piano_fr.mp4',
+    es: '/videos/noteo_intro_piano_es.mp4',
+  },
+  'sheet-music': {
+    en: '/videos/noteo_video2_sheet_music_en.mp4',
+    fr: '/videos/noteo_video2_sheet_music_en.mp4',
+    es: '/videos/noteo_video2_sheet_music_en.mp4',
+  },
 };
 const THUMB_AT = 8;
 
-const buildPlayer = (lg: keyof L3, lessonTitle: L3) => {
-  const src = VIDEO_SRC[lg] ?? VIDEO_SRC.en;
+const buildPlayer = (lg: keyof L3, lessonTitle: L3, videoKey: string) => {
+  const src = VIDEO_SRC[videoKey]?.[lg] ?? VIDEO_SRC[videoKey]?.en ?? '';
   const video = h('video', { class: 'vid-video', playsinline: true, preload: 'metadata', controlslist: 'nodownload', disablepictureinpicture: true },
     h('source', { src, type: 'video/mp4' }));
   const icon = (path: string) => {
@@ -104,9 +111,10 @@ export function videosScreen(): HTMLElement {
       h('h2', {}, TITLE[lg]), h('p', { class: 'dim' }, SUB[lg]),
       h('div', { class: 'vid-cats', role: 'tablist' }, ...CATS.map((c) => h('button', { class: 'pill vid-cat' + (c.id === active ? ' on' : ''), role: 'tab', 'aria-selected': String(c.id === active), onclick: () => { active = c.id; draw(); } }, h('span', { 'aria-hidden': 'true' }, c.icon + ' '), c.title[lg]))),
       h('div', { class: 'vid-grid' }, ...cat.lessons.map((l, i) => {
-        const isFirstTheory = cat.id === 'theory' && i === 0;
+        const videoKey = cat.id === 'theory' && i === 0 ? 'intro' : cat.id === 'theory' && i === 1 ? 'sheet-music' : '';
+        const hasVideo = videoKey !== '';
         return h('div', { class: 'vid-card' },
-          ...(isFirstTheory ? [buildPlayer(lg, l)] : [h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('span', {}, '▶')),
+          ...(hasVideo ? [buildPlayer(lg, l, videoKey)] : [h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('span', {}, '▶')),
             h('b', {}, `${i + 1}. ${l[lg]}`),
             h('span', { class: 'chip vid-soon' }, SOON[lg])]));
       })));

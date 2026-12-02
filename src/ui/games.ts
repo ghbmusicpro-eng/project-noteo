@@ -1,0 +1,124 @@
+/**
+ * Games section: four short theory games (intervals by ear, building scales, a chord memory game
+ * and Chord Runner). Each gives XP and uses the right / wrong / level-passed sounds. Styled for
+ * adults by default and brighter in kids' mode (html.kid). Text follows the app language.
+ */
+import { h } from './dom';
+import { getLang } from '../i18n/strings';
+import { playNote, audio } from '../io/audio';
+import { sfx } from './sfx';
+import { chordRunner } from './chordrun';
+
+type Inputs = Parameters<typeof chordRunner>[0];
+const G = {
+  en: { title: 'Games', intro: 'Short games to train your ear and your theory.', names: ['C', 'D', 'E', 'F', 'G', 'A', 'B'], ints: ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'M6', 'Octave'], g: [['Interval Bubbles', 'Hear two notes, pop the right interval', 'Intervals'], ['Scale Builder', 'Click the notes of the scale in order', 'Scales'], ['Chord Memory', 'Match each chord with its notes', 'Chords'], ['Chord Runner', 'Jump by playing chords', 'Chords']], scales: ['major', 'minor', 'major pentatonic'], build: 'Build', time: 'Time', score: 'Score', moves: 'Moves', listen: '▶ Listen again', play: 'Play', back: 'Back', again: 'Play again', done: 'Well done!', over: 'Time is up!', next: 'Next scale' },
+  fr: { title: 'Jeux', intro: 'Des petits jeux pour entraîner ton oreille et ta théorie.', names: ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ints: ['2de m', '2de M', '3ce m', '3ce M', '4te j', '5te j', '6te M', 'Octave'], g: [['Bulles d’intervalles', 'Écoute deux notes, éclate le bon intervalle', 'Intervalles'], ['Construis la gamme', 'Clique les notes de la gamme dans l’ordre', 'Gammes'], ['Mémo d’accords', 'Associe chaque accord à ses notes', 'Accords'], ['Chord Runner', 'Saute en jouant des accords', 'Accords']], scales: ['majeure', 'mineure', 'pentatonique majeure'], build: 'Construis', time: 'Temps', score: 'Score', moves: 'Coups', listen: '▶ Réécouter', play: 'Jouer', back: 'Retour', again: 'Rejouer', done: 'Bravo !', over: 'Temps écoulé !', next: 'Gamme suivante' },
+  es: { title: 'Juegos', intro: 'Juegos cortos para entrenar el oído y la teoría.', names: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ints: ['2ª m', '2ª M', '3ª m', '3ª M', '4ª J', '5ª J', '6ª M', '8ª'], g: [['Burbujas de intervalos', 'Oye dos notas, revienta el intervalo', 'Intervalos'], ['Construye la escala', 'Haz clic en las notas de la escala en orden', 'Escalas'], ['Memoria de acordes', 'Une cada acorde con sus notas', 'Acordes'], ['Chord Runner', 'Salta tocando acordes', 'Acordes']], scales: ['mayor', 'menor', 'pentatónica mayor'], build: 'Construye', time: 'Tiempo', score: 'Puntos', moves: 'Jugadas', listen: '▶ Repetir', play: 'Jugar', back: 'Volver', again: 'Otra vez', done: '¡Bien hecho!', over: '¡Se acabó el tiempo!', next: 'Siguiente escala' },
+};
+const tr = () => G[(getLang() as keyof typeof G) in G ? (getLang() as keyof typeof G) : 'en'];
+const SPELL: [number, string][] = [[0, ''], [1, '♭'], [1, ''], [2, '♭'], [2, ''], [3, ''], [4, '♭'], [4, ''], [5, '♭'], [5, ''], [6, '♭'], [6, '']];
+const pc = (m: number) => { const [l, a] = SPELL[((m % 12) + 12) % 12]; return tr().names[l] + a; };
+const rnd = (n: number) => Math.floor(Math.random() * n);
+const shuffle = <X>(a: X[]) => a.sort(() => Math.random() - 0.5);
+const ICONS = [
+  '<circle cx="8" cy="15" r="5"/><circle cx="17" cy="8" r="4"/><circle cx="18" cy="18" r="2.5"/>',
+  '<path d="M3 20h4v-4h4v-4h4V8h4V4"/>',
+  '<rect x="3" y="4" width="8" height="11" rx="2"/><rect x="13" y="9" width="8" height="11" rx="2"/>',
+  '<path d="M4 18h16"/><circle cx="9" cy="10" r="3"/><path d="M12 10V3"/><rect x="15" y="12" width="4" height="6"/>',
+];
+const icon = (i: number) => { const s = h('span', { class: 'gm-icon', 'aria-hidden': 'true' }); s.innerHTML = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[i]}</svg>`; return s; };
+
+export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerender: () => void): HTMLElement {
+  const L = tr();
+  const open = (i: number) => page.replaceWith([bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](award, rerender));
+  const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),
+    h('div', { class: 'gm-grid' }, ...L.g.map(([t, sub, tag], i) => h('button', { class: `gm-card c${i}`, onclick: () => open(i) }, icon(i), h('span', { class: 'gm-tag' }, tag), h('b', {}, t), h('span', { class: 'gm-sub' }, sub), h('span', { class: 'gm-go' }, L.play + ' →')))));
+  return page;
+}
+
+const endScreen = (title: string, line: string, xp: number, won: boolean, again: () => void, back: () => void) => {
+  if (won) sfx('level-passed');
+  return h('div', { class: 'lv-end' }, h('div', { class: 'lv-stars' }, won ? '★★★' : '★☆☆'), h('h2', {}, title), h('p', {}, line), h('div', { class: 'lv-xp big' }, `+${xp} XP`),
+    h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: again }, tr().again), h('button', { onclick: back }, tr().back)));
+};
+const head = (back: () => void, title: string, ...right: HTMLElement[]) => h('div', { class: 'gm-head' }, h('button', { onclick: back, 'aria-label': tr().back }, '✕'), h('b', {}, title), h('span', { style: { flex: '1' } }), ...right);
+
+/** 1. Interval Bubbles: 60 s, hear two notes, pop the bubble with the right interval. */
+function bubbles(award: (xp: number) => void, back: () => void): HTMLElement {
+  const L = tr(), SEMI = [1, 2, 3, 4, 5, 7, 9, 12];
+  const root = h('div', { class: 'gm-game gm-bubbles' });
+  let score = 0, left = 60, cur = { a: 60, k: 0 };
+  const scoreEl = h('span', { class: 'chip' }), timeEl = h('div', { class: 'gm-time' }, h('i', {}));
+  const field = h('div', { class: 'gm-field' });
+  const hear = () => { audio(); playNote(cur.a, 0.05, 0.6, 0.7); playNote(cur.a + SEMI[cur.k], 0.7, 0.9, 0.7); };
+  const round = () => {
+    cur = { a: 55 + rnd(10), k: rnd(SEMI.length) };
+    const opts = shuffle([cur.k, ...shuffle(SEMI.map((_, i) => i).filter((i) => i !== cur.k)).slice(0, 3)]);
+    field.replaceChildren(...opts.map((k, j) => h('button', { class: `gm-bubble b${j}`, style: { animationDelay: `${j * 0.4}s` }, onclick: (e: Event) => {
+      const el = e.currentTarget as HTMLElement;
+      if (k === cur.k) { sfx('right', 0.6); score++; el.classList.add('pop'); setTimeout(round, 350); }
+      else { sfx('wrong', 0.6); el.classList.add('miss'); }
+      scoreEl.textContent = `${L.score} ${score}`;
+    } }, L.ints[k])));
+    hear();
+  };
+  scoreEl.textContent = `${L.score} 0`;
+  root.append(head(back, L.g[0][0], scoreEl), timeEl, h('button', { class: 'lv-listen', onclick: hear }, L.listen), field);
+  const t = setInterval(() => {
+    if (!root.isConnected) return clearInterval(t);
+    left--; (timeEl.firstChild as HTMLElement).style.width = `${(left / 60) * 100}%`;
+    if (left <= 0) { clearInterval(t); award(score * 5); root.replaceChildren(endScreen(L.over, `${L.score} ${score}`, score * 5, score >= 8, () => root.replaceWith(bubbles(award, back)), back)); }
+  }, 1000);
+  round();
+  return root;
+}
+
+/** 2. Scale Builder: click the notes of the scale in order on a two-octave keyboard (5 scales). */
+function scales(award: (xp: number) => void, back: () => void): HTMLElement {
+  const L = tr(), STEPS = [[0, 2, 4, 5, 7, 9, 11, 12], [0, 2, 3, 5, 7, 8, 10, 12], [0, 2, 4, 7, 9, 12]];
+  const root = h('div', { class: 'gm-game' });
+  let n = 0, errors = 0;
+  const one = () => {
+    if (n >= 5) { award(50 - errors * 2 > 10 ? 50 - errors * 2 : 10); root.replaceChildren(endScreen(L.done, `${L.moves}: ${errors}`, Math.max(10, 50 - errors * 2), true, () => root.replaceWith(scales(award, back)), back)); return; }
+    const type = rnd(3), r = [60, 62, 65, 67, 69][rnd(5)], want = STEPS[type].map((s) => r + s);
+    let pos = 0;
+    const keys = h('div', { class: 'gm-piano' });
+    const whites: number[] = []; for (let m = 60; m <= 84; m++) if (![1, 3, 6, 8, 10].includes(m % 12)) whites.push(m);
+    const press = (m: number, el: HTMLElement) => {
+      playNote(m, 0, 0.5, 0.7);
+      if (m === want[pos]) { el.classList.add('ok'); pos++; if (pos === want.length) { sfx('right', 0.6); n++; setTimeout(one, 600); } }
+      else { errors++; sfx('wrong', 0.5); el.classList.add('bad'); setTimeout(() => el.classList.remove('bad'), 300); }
+    };
+    whites.forEach((m, i) => {
+      const w = h('button', { class: 'gm-white', 'aria-label': pc(m), onclick: (e: Event) => press(m, e.currentTarget as HTMLElement) }, m % 12 === 0 ? pc(m) : '');
+      keys.append(w);
+      if (![4, 11].includes(m % 12) && m < 84) keys.append(h('button', { class: 'gm-black', style: { left: `${((i + 1) / whites.length) * 100 - 1.8}%` }, 'aria-label': pc(m + 1), onclick: (e: Event) => press(m + 1, e.currentTarget as HTMLElement) }));
+    });
+    root.replaceChildren(head(back, L.g[1][0], h('span', { class: 'chip' }, `${n + 1}/5`)), h('div', { class: 'gm-ask' }, h('small', {}, L.build), h('b', {}, `${pc(r)} ${L.scales[type]}`)), keys);
+  };
+  one();
+  return root;
+}
+
+/** 3. Chord Memory: 6 pairs, chord name ↔ its notes. */
+function memory(award: (xp: number) => void, back: () => void): HTMLElement {
+  const L = tr(), Q: [string, number[]][] = [['', [0, 4, 7]], ['m', [0, 3, 7]], ['7', [0, 4, 7, 10]], ['dim', [0, 3, 6]]];
+  const root = h('div', { class: 'gm-game' });
+  const pairs = shuffle([0, 2, 4, 5, 7, 9, 10]).slice(0, 6).map((r, i) => { const [s, iv] = Q[i % Q.length]; return { id: i, name: pc(r) + s, notes: iv.map((x) => pc(r + x)).join(' '), midis: iv.map((x) => 60 + r + x) }; });
+  const cards = shuffle(pairs.flatMap((p) => [{ p, face: p.name, kind: 'n' }, { p, face: p.notes, kind: 'v' }]));
+  let open: { el: HTMLElement; id: number }[] = [], found = 0, moves = 0, lock = false;
+  const movesEl = h('span', { class: 'chip' }, `${L.moves} 0`);
+  const grid = h('div', { class: 'gm-mem' }, ...cards.map((c) => h('button', { class: `gm-cardm k${c.kind}`, onclick: (e: Event) => {
+    const el = e.currentTarget as HTMLElement;
+    if (lock || el.classList.contains('up')) return;
+    el.classList.add('up'); el.textContent = c.face; open.push({ el, id: c.p.id });
+    if (open.length < 2) return;
+    moves++; movesEl.textContent = `${L.moves} ${moves}`;
+    const [a, b] = open; open = [];
+    if (a.id === b.id) { a.el.classList.add('match'); b.el.classList.add('match'); sfx('right', 0.6); c.p.midis.forEach((m) => playNote(m, 0.05, 0.9, 0.55)); found++;
+      if (found === pairs.length) setTimeout(() => { const xp = Math.max(15, 60 - (moves - 6) * 3); award(xp); root.replaceChildren(endScreen(L.done, `${L.moves}: ${moves}`, xp, true, () => root.replaceWith(memory(award, back)), back)); }, 700); }
+    else { sfx('wrong', 0.5); lock = true; setTimeout(() => { for (const x of [a, b]) { x.el.classList.remove('up'); x.el.textContent = ''; } lock = false; }, 800); }
+  } }, '')));
+  root.append(head(back, L.g[2][0], movesEl), grid);
+  return root;
+}

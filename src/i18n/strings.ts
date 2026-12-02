@@ -4,7 +4,7 @@ type Dict = Record<string, string>;
 
 const en: Dict = {
   tagline: 'Learn piano and harmony from zero to Maestro',
-  'nav.home': 'Home', 'nav.library': 'Library', 'nav.levels': 'Learn', 'nav.games': 'Games', 'nav.profile': 'Rank', 'nav.settings': 'Settings',
+  'nav.home': 'Home', 'nav.library': 'Library', 'nav.levels': 'Learn', 'nav.games': 'Games', 'nav.videos': 'Videos', 'nav.profile': 'Rank', 'nav.settings': 'Settings',
   'ob.title': 'Welcome to Noteo', 'ob.name': 'What should we call you?', 'ob.lang': 'Language', 'ob.level': 'How would you describe your piano level?',
   'ob.new': 'Brand new', 'ob.new.d': 'I have never played. Start from the very first note.',
   'ob.some': 'Some basics', 'ob.some.d': 'I can read a little and play simple melodies.',
@@ -58,7 +58,7 @@ const en: Dict = {
 
 const fr: Dict = {
   tagline: 'Apprends le piano et l’harmonie, de zéro à Maestro',
-  'nav.home': 'Accueil', 'nav.library': 'Bibliothèque', 'nav.levels': 'Apprendre', 'nav.games': 'Jeux', 'nav.profile': 'Rang', 'nav.settings': 'Réglages',
+  'nav.home': 'Accueil', 'nav.library': 'Bibliothèque', 'nav.levels': 'Apprendre', 'nav.games': 'Jeux', 'nav.videos': 'Vidéos', 'nav.profile': 'Rang', 'nav.settings': 'Réglages',
   'ob.title': 'Bienvenue dans Noteo', 'ob.name': 'Comment doit-on t’appeler ?', 'ob.lang': 'Langue', 'ob.level': 'Comment décrirais-tu ton niveau au piano ?',
   'ob.new': 'Débutant complet', 'ob.new.d': 'Je n’ai jamais joué. On commence par la première note.',
   'ob.some': 'Quelques bases', 'ob.some.d': 'Je lis un peu et je joue des mélodies simples.',
@@ -112,7 +112,7 @@ const fr: Dict = {
 
 const es: Dict = {
   tagline: 'Aprende piano y armonía, de cero a Maestro',
-  'nav.home': 'Inicio', 'nav.library': 'Biblioteca', 'nav.levels': 'Aprender', 'nav.games': 'Juegos', 'nav.profile': 'Rango', 'nav.settings': 'Ajustes',
+  'nav.home': 'Inicio', 'nav.library': 'Biblioteca', 'nav.levels': 'Aprender', 'nav.games': 'Juegos', 'nav.videos': 'Vídeos', 'nav.profile': 'Rango', 'nav.settings': 'Ajustes',
   'ob.title': 'Bienvenido a Noteo', 'ob.name': '¿Cómo te llamamos?', 'ob.lang': 'Idioma', 'ob.level': '¿Cómo describirías tu nivel de piano?',
   'ob.new': 'Principiante total', 'ob.new.d': 'Nunca he tocado. Empecemos por la primera nota.',
   'ob.some': 'Algunas bases', 'ob.some.d': 'Leo un poco y toco melodías sencillas.',

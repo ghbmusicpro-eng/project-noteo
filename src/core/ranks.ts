@@ -43,6 +43,8 @@ export interface Profile {
   warmups: number;
   passages: number;
   activities?: Record<string, { attempts: number; correct: number; xp: number; level: number; lastDay: string }>;
+  /** chosen avatar id (see ui/avatars.ts); empty until picked at the welcome screen */
+  avatar?: string;
 }
 
 export function newProfile(): Profile {

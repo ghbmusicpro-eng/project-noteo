@@ -21,9 +21,12 @@ export interface Settings {
   slowPct: number;
   /** score view: Verovio engraving or the classic canvas drawing */
   engraver: 'verovio' | 'classic';
+  palette: 'violet' | 'ocean' | 'forest' | 'sunset' | 'rose';
 }
 
-export const defaultSettings = (): Settings => ({ voice: true, input: 'midi', metronome: true, showNames: false, midiDeviceId: '', micSensitivity: 0.006, onboarded: false, instrument: 'piano', mode: 'adult', showHands: true, metroSound: 'click', slowRetry: true, slowAfter: 4, slowPct: 0.5, engraver: 'verovio' });
+export const PALETTES = ['violet', 'ocean', 'forest', 'sunset', 'rose'] as const;
+
+export const defaultSettings = (): Settings => ({ voice: true, input: 'midi', metronome: true, showNames: false, midiDeviceId: '', micSensitivity: 0.006, onboarded: false, instrument: 'piano', mode: 'adult', showHands: true, metroSound: 'click', slowRetry: true, slowAfter: 4, slowPct: 0.5, engraver: 'verovio', palette: 'violet' });
 
 function read<T>(key: string, fallback: () => T): T {
   try {

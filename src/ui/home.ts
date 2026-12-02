@@ -5,6 +5,7 @@
  * centred dialog on PC and a bottom sheet on phones (PDF, MusicXML recommended, MIDI).
  */
 import { h } from './dom';
+import { homeMascot } from './mascot';
 import { getLang } from '../i18n/strings';
 
 const DAILY = 'noteo.daily.v1';
@@ -67,7 +68,7 @@ export function homeScreen(c: HomeCtx): HTMLElement {
     return h('div', { class: 'nt-day' }, h('small', {}, lbl), h('i', { class: i === dow ? 'today' : done ? 'done' : '' }, done && i !== dow ? '✓' : ''));
   });
   const bigBtn = (cls: string, label: string, sub: string, fn: () => void) => h('button', { class: `nt-btn ${cls} big`, onclick: fn }, h('span', {}, label), sub ? h('small', {}, sub + ' ›') : '');
-  const stage = h('div', { class: 'nt-stage' }, h('div', { class: 'nt-bubble' }, L.bubble), h('img', { class: 'nt-noto', src: './noteo/mascot-happy.svg', alt: '' }), h('div', { class: 'nt-keys', 'aria-hidden': 'true' }, ...Array.from({ length: 6 }, () => h('i'))));
+  const stage = h('div', { class: 'nt-stage' }, h('div', { class: 'nt-bubble' }, L.bubble), homeMascot(), h('div', { class: 'nt-keys', 'aria-hidden': 'true' }, ...Array.from({ length: 6 }, () => h('i'))));
   return h('div', { class: 'nt-home' },
     h('div', { class: 'nt-hero' },
       h('div', { class: 'nt-left' },

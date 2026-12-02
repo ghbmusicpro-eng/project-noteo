@@ -11,7 +11,14 @@ import { buildPiece, kindOf, type PieceSource } from '../core/import-source';
 import { saveSource, loadSource, deleteSource } from '../io/source-store';
 import { migratePiece, SCHEMA_VERSION, type Piece, type Lang } from '../core/types';
 import { RANKS, addXp, assistFor, computeRank, gateProgress, masterPiece, newProfile, placementProfile, rankProgress, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
-import { loadProfile, saveProfile, loadSettings, saveSettings, today, type Settings } from '../core/store';
+import { loadProfile, saveProfile, loadSettings, saveSettings, today, PALETTES, type Settings } from '../core/store';
+import { navIcon, PALETTE_NAMES } from './nav-icons';
+import { settingsMascot, homeMascot } from './mascot';
+import { avatarPicker, avatarSvg } from './avatars';
+import { videosScreen } from './videos';
+import { toggleCard } from './toggle-card';
+
+const ONOFF = { en: { on: 'On', off: 'Off' }, fr: { on: 'Activé', off: 'Désactivé' }, es: { on: 'Activado', off: 'Desactivado' } };
 import { ScaleWarmup } from '../core/warmup';
 import { PianoView, type HandPress } from './keyboard';
 import { assignFingering, pieceFingering } from '../core/fingering';
@@ -30,6 +37,7 @@ import { openFalling } from './falling';
 import { expandOrnaments } from '../core/ornaments';
 import { audio, outputDelay, click, playNote, playSequence, setMetroSound, stopSequence } from '../io/audio';
 import { sampler, type InstrumentInfo } from '../io/sampler';
+import { englishScaleClip } from '../io/scale-clips';
 import { say, sayClips, setVoiceEnabled, stopSpeaking } from '../io/coach';
 import type { ChunkSize } from '../core/chunker';
 import type { EvalReport } from '../core/evaluator';
@@ -112,7 +120,10 @@ export class App {
     return row;
   }
 
-  applyMode() { document.documentElement.classList.toggle('kid', this.settings.mode === 'kid'); }
+  applyMode() {
+    document.documentElement.classList.toggle('kid', this.settings.mode === 'kid');
+    document.documentElement.dataset.palette = PALETTES.includes(this.settings.palette) ? this.settings.palette : 'violet';
+  }
 
   instrumentPills(insts: InstrumentInfo[], onDone: () => void): HTMLElement {
     const label = (id: string) => t('inst.' + id);
@@ -139,11 +150,12 @@ export class App {
     const rp = rankProgress(this.profile);
     const nav = h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './noteo/noto-g.svg', alt: '' }), h('span', {}, 'note', h('span', { style: { color: 'var(--orange)' } }, 'o'))),
-      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['levels', 'nav.levels', () => this.learn()], ['games', 'nav.games', () => this.games()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
-        h('button', { class: 'tab' + (active === id ? ' on' : ''), onclick: fn as () => void }, t(k as string)))),
-      h('div', { class: 'langs' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'lg' + (getLang() === l ? ' on' : ''), title: { en: 'English', fr: 'Français', es: 'Español' }[l], onclick: () => { if (getLang() === l) return; this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.view?.(); } }, l.toUpperCase()))),
+      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['levels', 'nav.levels', () => this.learn()], ['games', 'nav.games', () => this.games()], ['videos', 'nav.videos', () => this.videos()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
+        h('button', { class: 'tab icon' + (active === id ? ' on' : ''), title: t(k as string), 'aria-label': t(k as string), 'aria-current': active === id ? 'page' : 'false', onclick: fn as () => void }, navIcon(id as string)))),
+      h('button', { class: 'lg-cycle', title: { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], 'aria-label': { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], onclick: () => { const order: Lang[] = ['en', 'fr', 'es']; const next = order[(order.indexOf(getLang() as Lang) + 1) % order.length]; this.profile = { ...this.profile, lang: next }; setLang(next); this.save(); this.view?.(); } }, getLang().toUpperCase()),
       h('button', { class: 'modebtn' + (this.settings.mode === 'kid' ? ' kid' : ''), title: t('set.mode'), onclick: () => { this.settings.mode = this.settings.mode === 'kid' ? 'adult' : 'kid'; if (this.settings.mode === 'kid') this.settings.showNames = true; this.save(); this.applyMode(); this.view?.(); } }, t('set.mode.' + this.settings.mode)),
       h('div', { class: 'chip rank', title: `${this.profile.xp} XP` }, `${t('rank.' + rp.rank.id)} ${['I', 'II', 'III'][rp.tier - 1]}`),
+      h('button', { class: 'avatar-btn', title: this.profile.name, 'aria-label': this.profile.name, onclick: () => this.settingsScreen() }, avatarSvg(this.profile.avatar || 'noto', 40)),
       this.statusEl);
     this.updateStatus();
     this.root.append(nav, h('main', {}, body));
@@ -171,6 +183,7 @@ export class App {
   levels() { this.view = () => this.levels(); this.shell('levels', levelsScreen((x) => this.award(x), () => this.levels(), this.inputs)); }
 
   /** Games section: intervals, scales, chord memory, Chord Runner. */
+  videos() { this.view = () => this.videos(); this.shell('videos', videosScreen()); }
   games() { this.view = () => this.games(); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.games())); }
 
   private award(xp: number) {
@@ -190,13 +203,17 @@ export class App {
     let level: 'new' | 'some' | 'intermediate' | 'advanced' = 'new';
     let input = this.settings.input;
     let mode: 'adult' | 'kid' = this.settings.mode;
+    let avatar = this.profile.avatar || 'noto';
+    const AV_LABEL = { en: 'Pick your avatar', fr: 'Choisis ton avatar', es: 'Elige tu avatar' };
     const draw = () => {
       setLang(lang);
       clear(this.root);
       const card = h('div', { class: 'onboard' },
-        h('img', { class: 'logoimg', src: './logo.svg', alt: '', style: 'width:84px;height:84px;border-radius:22px' }), h('h1', {}, t('ob.title')), h('p', { class: 'dim' }, t('tagline')),
+        h('div', { class: 'ob-hero' }, homeMascot()), h('h1', {}, t('ob.title')), h('p', { class: 'dim' }, t('tagline')),
         h('label', {}, t('ob.lang')),
         h('div', { class: 'row' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'pill' + (lang === l ? ' on' : ''), onclick: () => { lang = l; draw(); } }, { en: 'English', fr: 'Français', es: 'Español' }[l]))),
+        h('label', {}, AV_LABEL[lang]),
+        avatarPicker(avatar, lang, (id) => { avatar = id; }),
         h('label', {}, t('ob.name')),
         h('input', { type: 'text', value: name, maxlength: 24, oninput: (e: Event) => { name = (e.target as HTMLInputElement).value; } }),
         h('label', {}, t('ob.level')),
@@ -207,7 +224,7 @@ export class App {
         h('label', {}, t('ob.input')),
         h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (input === k ? ' on' : ''), onclick: () => { input = k; draw(); } }, t('in.' + k)))),
         h('button', { class: 'primary big', onclick: () => {
-          this.profile = placementProfile(level, { ...newProfile(), name: name.trim() || 'Player', lang });
+          this.profile = placementProfile(level, { ...newProfile(), name: name.trim() || 'Player', lang, avatar });
           this.settings = { ...this.settings, input, mode, showNames: mode === 'kid' ? true : this.settings.showNames, onboarded: true };
           this.applyMode();
           this.save();
@@ -264,8 +281,7 @@ export class App {
         h('span', { class: 'chip' }, `${t('diff.' + difficultyLabel(d))} · ${d.toFixed(1)}`),
         h('span', { class: 'chip' }, keyName(p.keyFifths, p.mode)),
         h('span', { class: 'chip' }, t('intro.bars', { n: p.measures.length }))),
-      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => this.intro(p) }, t('lib.play')),
-        h('button', { class: 'ghost', onclick: () => openFalling(p, this.inputs, { back: t('common.close'), start: t('fall.start'), both: t('fall.both'), right: t('fall.right'), left: t('fall.left'), again: t('fall.again'), done: t('fall.done'), wait: t('fall.wait') }) }, '▼ ' + t('fall.btn'))));
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => this.intro(p) }, t('lib.play'))));
   }
 
   // ---------------------------------------------------------------- library
@@ -420,6 +436,14 @@ export class App {
     const acc = p.keyFifths === 0 ? t('intro.none') : p.keyFifths > 0 ? t('intro.sharps', { n: p.keyFifths }) : t('intro.flats', { n: -p.keyFifths });
     const key = keyName(p.keyFifths, p.mode);
     const speech = t(p.composer ? 'intro.say' : 'intro.say.anon', { title: p.title, composer: p.composer, key: spokenKey(key), num: p.timeSig[0], den: p.timeSig[1], bpm: p.bpm, acc });
+    const playIntro = () => {
+      if (getLang() === 'en') {
+        const clip = englishScaleClip(p.keyFifths, p.mode);
+        if (clip) void sayClips([clip], '');
+      } else {
+        void sayClips(['intro'], speech);
+      }
+    };
     const row = (k: string, v: string) => h('div', { class: 'kv' }, h('span', {}, t(k)), h('b', {}, v));
     const body = h('div', { class: 'page narrow' },
       h('button', { class: 'ghost', onclick: () => this.library() }, '← ' + t('common.back')),
@@ -429,9 +453,10 @@ export class App {
         h('div', { class: 'row' },
           h('button', { class: 'primary', onclick: () => this.warmup(p) }, t('intro.warm')),
           h('button', { class: 'ghost', onclick: () => this.practice(p) }, t('intro.skip')),
-          h('button', { class: 'ghost', onclick: () => void sayClips(['intro'], speech) }, '🔊 ' + t('intro.listen')))));
+          h('button', { class: 'ghost', onclick: playIntro }, '🔊 ' + t('intro.listen')))));
     this.shell('library', body);
-    setTimeout(() => void sayClips(['intro'], speech), 250);
+    const introTimer = window.setTimeout(playIntro, 250);
+    this.cleanup.push(() => window.clearTimeout(introTimer));
   }
 
   // ---------------------------------------------------------------- warm-up
@@ -455,7 +480,9 @@ export class App {
     const setDots = (n: number) => [...dots.children].forEach((d, i) => d.className = i < n ? 'on' : '');
     const prompt = () => { msg.textContent = t('warm.prompt', { scale: sname, note: first, n: 3 }); att.textContent = t('warm.attempt', { a: w.attempt, n: 3 }); piano.clear(); setDots(0); wHand(0, false); };
     prompt();
-    void sayClips(['warm_prompt'], t('warm.prompt', { scale: sname, note: first, n: 3 }));
+    if (getLang() !== 'en') {
+      void sayClips(['warm_prompt'], t('warm.prompt', { scale: sname, note: first, n: 3 }));
+    }
     const names = (m: number) => noteName(m % 12, p.keyFifths);
     const demo = async () => {
       msg.textContent = t('warm.demo'); void sayClips(['warm_demo'], t('warm.demo'));
@@ -544,10 +571,10 @@ export class App {
       },
     });
     const bpmInput = fader.el;
-    const METRO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8l-2.2-16h-3.6z"/><path d="M12 15l5-8"/><circle cx="17.3" cy="6.6" r="1.1" fill="currentColor"/></svg>';
+    const METRO_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 21h7l-2-16h-3z"/><path d="M12 15l4.5-8"/><circle cx="16.8" cy="6.4" r="1.2" fill="currentColor"/><path d="M9.6 17h4.8"/></svg>';
     const tempoPop = h('div', { class: 'tempopop hidden' });
-    const tempoBtn = h('button', { class: 'metrobtn', title: t('prac.tempoBtn'), onclick: (e: Event) => { e.stopPropagation(); const open = tempoPop.classList.toggle('hidden') === false; tempoBtn.classList.toggle('on', open); } });
-    tempoBtn.innerHTML = METRO_SVG;
+    const tempoBtn = h('button', { class: 'metrobtn', type: 'button', 'aria-haspopup': 'true', title: t('prac.tempoBtn'), onclick: (e: Event) => { e.stopPropagation(); const open = tempoPop.classList.toggle('hidden') === false; tempoBtn.classList.toggle('on', open); tempoBtn.setAttribute('aria-expanded', String(open)); } });
+    tempoBtn.innerHTML = METRO_SVG + '<span>' + t('prac.tempoBtn') + '</span>';
     tempoPop.addEventListener('click', (e) => e.stopPropagation());
     const closePop = () => { tempoPop.classList.add('hidden'); tempoBtn.classList.remove('on'); };
     document.addEventListener('click', closePop);
@@ -845,14 +872,16 @@ export class App {
     let listening: 'none' | 'sel' | 'all' = 'none';
     const resetListen = () => { listening = 'none'; ornMode = false; listen.textContent = '🔊 ' + t('prac.listenSel'); listenAll.textContent = '🔊 ' + t('prac.listenAll'); };
     let listenRaf = 0;
+    let listenBeatNow: number | null = null;
     let listenNotes: typeof piece.notes = [];
     const warp = makeWarp(piece.tempoMap);
     let listenCur = { t0: 0, beat: 0, bpm: 100 };
     const followListen = () => {
       cancelAnimationFrame(listenRaf);
       const loop = () => {
-        if (listening === 'none') { piano.mark([], 'demo'); piano.releaseAll(); return; }
+        if (listening === 'none') { listenBeatNow = null; piano.mark([], 'demo'); piano.releaseAll(); return; }
         const beat = warp.beatAt(warp.w(listenCur.beat) + (audio().currentTime - outputDelay() + 0.03 - listenCur.t0) / (60 / listenCur.bpm));
+        listenBeatNow = Math.max(listenCur.beat, beat);
         if (beat >= listenCur.beat) {
           showHandsAt(beat, true);
           piano.mark((listenNotes === piece.notes || true ? ornList.filter((o) => (ps.hand === 'both' || o.staff === ps.hand) && o.start >= listenCur.beat - 1e-9) : listenNotes).filter((n) => n.start <= beat && endOf(n) > beat).map((n) => n.midi), 'demo');
@@ -903,11 +932,37 @@ export class App {
     const drawInst = () => { instPills.replaceChildren(this.instrumentPills(this.instCatalog, () => drawInst())); };
     drawInst();
     if (!this.instCatalog.length) void sampler.catalog().then((c) => { this.instCatalog = c; drawInst(); }).catch(() => undefined);
+    const fallLabels = { back: t('common.close'), start: t('fall.start'), both: t('fall.both'), right: t('fall.right'), left: t('fall.left'), again: t('fall.again'), done: t('fall.done'), wait: t('fall.wait') };
+    const fallHost = h('div', { class: 'fall-host', hidden: true });
+    let fallView: ReturnType<typeof openFalling> | null = null;
+    const viewNames = { en: ['Score', 'Falling notes'], fr: ['Partition', 'Notes qui tombent'], es: ['Partitura', 'Notas que caen'] }[getLang() as 'en' | 'fr' | 'es'] ?? ['Score', 'Falling notes'];
+    const setView = (falling: boolean) => {
+      if (falling) {
+        if (running) stop();
+        fallView = openFalling(piece, this.inputs, fallLabels, { embedded: true, hand: ps.hand, onHand: (v) => {
+          ps.hand = v;
+          handSel.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', (['both', 1, 2] as const)[i] === v));
+          if (listening !== 'none') { listenNotes = listening === 'all' ? piece.notes.filter((n) => v === 'both' || n.staff === v) : ps.notesInRegion(); retimeListen(); }
+          refresh();
+        } });
+        fallView.follow(() => (listening !== 'none' ? listenBeatNow : null));
+        fallHost.replaceChildren(fallView.el);
+      } else { fallView?.stop(); fallView = null; fallHost.replaceChildren(); }
+      fallHost.hidden = !falling;
+      wrap.hidden = falling;
+      fb.hidden = falling;
+      viewTabs.forEach((b, i) => { b.classList.toggle('on', (i === 1) === falling); b.setAttribute('aria-selected', String((i === 1) === falling)); });
+      if (!falling) requestAnimationFrame(drawStaff);
+    };
+    const viewTabs = [0, 1].map((i) => h('button', { class: 'pill' + (i === 0 ? ' on' : ''), role: 'tab', 'aria-selected': String(i === 0), onclick: () => setView(i === 1) }, (i === 1 ? '▼ ' : '♪ ') + viewNames[i]));
+    const viewSwitch = h('div', { class: 'view-switch', role: 'tablist' }, ...viewTabs);
+    this.cleanup.push(() => fallView?.stop());
     const body = h('div', { class: 'page wide' },
       h('div', { class: 'row between' },
         h('div', {}, h('button', { class: 'ghost', onclick: () => this.intro(piece) }, '← ' + t('common.back')), h('b', { class: 'ptitle' }, ` ${piece.title}`)),
         h('div', { class: 'row topact' }, listen, listenAll, h('div', { class: 'metrowrap' }, tempoBtn, tempoPop), playBtn)),
-      info, planEl, h('div', { class: 'row between' }, h('div', { class: 'row' }, h('small', {}, t('prac.instrument')), instPills), h('small', { class: 'dim hint' }, t('prac.clickhint'))), wrap,
+      viewSwitch,
+      info, planEl, h('div', { class: 'row between' }, h('div', { class: 'row' }, h('small', {}, t('prac.instrument')), instPills), h('small', { class: 'dim hint' }, t('prac.clickhint'))), wrap, fallHost,
       fb, pianoHolder,
       h('div', { class: 'panel' },
         h('div', { class: 'adv' }, h('small', {}, t('prac.size')), sizeBar),
@@ -954,7 +1009,10 @@ export class App {
       h('option', { value: '' }, 'Défaut Windows'), ...micDevs.map((d) => h('option', { value: d.deviceId, selected: d.deviceId === this.settings.micDeviceId }, d.label || d.deviceId.slice(0, 8))));
     const devSel = h('select', { onchange: (e: Event) => { this.settings.midiDeviceId = (e.target as HTMLSelectElement).value; this.save(); void this.inputs.setKind('midi', this.settings.midiDeviceId); } },
       h('option', { value: '' }, this.midiDevices.length ? '—' : t('set.nodev')), ...this.midiDevices.map((d) => h('option', { value: d.id, selected: d.id === this.settings.midiDeviceId }, d.name)));
-    const body = h('div', { class: 'page narrow' }, h('h2', {}, t('set.title')),
+    const body = h('div', { class: 'page narrow settings-page' },
+      h('div', { class: 'set-hero' }, settingsMascot(), h('h2', {}, t('set.title'))),
+      h('label', {}, { en: 'Account · avatar', fr: 'Compte · avatar', es: 'Cuenta · avatar' }[getLang() as 'en' | 'fr' | 'es'] ?? 'Avatar'),
+      avatarPicker(this.profile.avatar || 'noto', getLang() as 'en' | 'fr' | 'es', (id) => { this.profile = { ...this.profile, avatar: id }; this.save(); document.querySelector('.avatar-btn')?.replaceChildren(avatarSvg(id, 40)); }),
       h('label', {}, t('set.lang')),
       h('div', { class: 'row' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'pill' + (getLang() === l ? ' on' : ''), onclick: () => { this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.settingsScreen(); } }, { en: 'English', fr: 'Français', es: 'Español' }[l]))),
       h('label', {}, t('set.input')),
@@ -963,11 +1021,13 @@ export class App {
       this.settings.input === 'mic' ? h('div', {}, h('label', {}, 'Micro / entrée audio'), micSel, h('label', {}, t('set.mic')), h('input', { type: 'range', min: 0.002, max: 0.08, step: 0.002, value: this.settings.micSensitivity, oninput: (e: Event) => { const v = +(e.target as HTMLInputElement).value; this.settings.micSensitivity = v; this.inputs.micSensitivity = v; this.save(); void this.inputs.setKind('mic'); } })) : null,
       h('label', {}, t('set.instrument')),
       this.instrumentPills(insts, () => void this.settingsScreen()),
+      h('label', {}, { en: 'Colour', fr: 'Couleur', es: 'Color' }[getLang() as 'en' | 'fr' | 'es'] ?? 'Colour'),
+      h('div', { class: 'row palettes' }, ...PALETTES.map((p) => h('button', { class: 'swatch ' + p + (this.settings.palette === p ? ' on' : ''), title: PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-label': PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-pressed': String(this.settings.palette === p), onclick: () => { this.settings.palette = p; this.save(); this.applyMode(); void this.settingsScreen(); } }, this.settings.palette === p ? '✓' : ''))),
       h('label', {}, t('set.mode')),
       h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (this.settings.mode === k ? ' on' : ''), onclick: () => { this.settings.mode = k; if (k === 'kid') { this.settings.showNames = true; } this.save(); this.applyMode(); void this.settingsScreen(); } }, t('set.mode.' + k)))),
-      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.metronome, onchange: (e: Event) => { this.settings.metronome = (e.target as HTMLInputElement).checked; this.save(); } }), t('set.beat')),
-      this.metroPills(),
-      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.showHands, onchange: (e: Event) => { this.settings.showHands = (e.target as HTMLInputElement).checked; this.save(); } }), t('prac.showhands')),
+      toggleCard('metronome', t('set.beat'), this.settings.metronome, (on) => { this.settings.metronome = on; this.save(); }, { on: ONOFF[getLang() as 'en' | 'fr' | 'es'].on, off: ONOFF[getLang() as 'en' | 'fr' | 'es'].off }),
+      h('div', { class: 'metro-sounds' }, this.metroPills()),
+      toggleCard('hands', t('prac.showhands'), this.settings.showHands, (on) => { this.settings.showHands = on; this.save(); }, { on: ONOFF[getLang() as 'en' | 'fr' | 'es'].on, off: ONOFF[getLang() as 'en' | 'fr' | 'es'].off }),
       h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.slowRetry, onchange: (e: Event) => { this.settings.slowRetry = (e.target as HTMLInputElement).checked; this.save(); } }), t('prac.slowset')),
       h('div', { class: 'row' }, h('small', {}, t('prac.slowafter')), ...[3, 4, 5, 6].map((n) => h('button', { class: 'pill small' + (this.settings.slowAfter === n ? ' on' : ''), onclick: () => { this.settings.slowAfter = n; this.save(); void this.settingsScreen(); } }, String(n)))),
       h('div', { class: 'row' }, h('small', {}, t('prac.slowtempo')), ...[40, 50, 60, 70].map((n) => h('button', { class: 'pill small' + (Math.round(this.settings.slowPct * 100) === n ? ' on' : ''), onclick: () => { this.settings.slowPct = n / 100; this.save(); void this.settingsScreen(); } }, String(n)))),

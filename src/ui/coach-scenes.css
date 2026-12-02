@@ -1,0 +1,87 @@
+.coach{position:relative;width:min(100%,320px);aspect-ratio:320/190;margin:6px auto 12px;border-radius:22px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent2) 14%,var(--panel)),var(--panel));overflow:hidden}
+.coach-layer{position:absolute;inset:0;pointer-events:none}
+.coach-layer>svg{width:100%;height:100%;display:block}
+.coach-mascot{left:12.5%;top:21%;right:auto;bottom:auto;width:31%;height:63%;transform-origin:50% 100%}
+.coach-conductor .coach-mascot,.coach-reader .coach-mascot,.coach-listener .coach-mascot{left:34%}
+.coach-mascot .nt-mascot{width:100%;height:100%;overflow:visible}
+.coach .nt-mascot-body,.coach .nt-mascot-shadow{animation:none}
+.coach .nt-mascot-shadow{display:none}
+.coach .coach-arms .hand{transform-box:fill-box;transform-origin:center}
+
+/* pianist: both arms play, hands alternate on the keys */
+.coach-piano .arm-l{animation:coach-key .8s ease-in-out infinite}
+.coach-piano .arm-r{animation:coach-key .8s ease-in-out .4s infinite}
+@keyframes coach-key{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+.coach-piano .coach-mascot{animation:coach-sway 2.4s ease-in-out infinite}
+@keyframes coach-sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+
+/* right: jumps off the chair and claps with both arms */
+.coach-piano.ok .coach-mascot{animation:coach-jump .9s ease-out 2}
+.coach-piano.ok .arm-l{animation:coach-clap-l .25s ease-in-out infinite}
+.coach-piano.ok .arm-r{animation:coach-clap-r .25s ease-in-out infinite}
+@keyframes coach-jump{0%,100%{transform:translateY(0)}35%{transform:translateY(-30px)}60%{transform:translateY(0)}78%{transform:translateY(-12px)}}
+@keyframes coach-clap-l{0%,100%{transform:translate(0,-16px) rotate(-6deg)}50%{transform:translate(10px,-16px) rotate(-6deg)}}
+@keyframes coach-clap-r{0%,100%{transform:translate(0,-16px) rotate(-6deg)}50%{transform:translate(-10px,-16px) rotate(-6deg)}}
+
+/* conductor: the baton stays in the hand and sweeps gently */
+.coach-conductor .arm-r{transform-box:view-box;animation:coach-beat 1.33s ease-in-out infinite;transform-origin:70px 98px}
+@keyframes coach-beat{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg)}}
+.coach-conductor .arm-l{animation:coach-key 1.33s ease-in-out infinite}
+.coach-conductor .coach-mascot{animation:coach-sway 1.33s ease-in-out infinite}
+.coach-conductor .thumb{display:none}
+.coach-conductor.ok .baton{display:none}
+.coach-conductor.ok .thumb{display:block}
+.coach-conductor.ok .arm-r{animation:coach-thumb .7s ease-out forwards}
+.coach-conductor.ok .coach-mascot{animation:coach-hop .5s ease-out 2}
+@keyframes coach-thumb{to{transform:translateY(-10px)}}
+@keyframes coach-hop{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+.coach-conductor.bad .baton{display:none}
+.coach-conductor.bad .arm-r{animation:coach-facepalm .5s ease-out forwards}
+@keyframes coach-facepalm{to{transform:translate(-40px,-24px)}}
+
+/* reader: book held in both hands, bobbing */
+.coach-reader .book{animation:coach-read 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes coach-read{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.coach-reader .coach-mascot{animation:coach-sway 2.4s ease-in-out infinite}
+.coach-reader.ok .coach-mascot,.coach-listener.ok .coach-mascot{animation:coach-hop .5s ease-out 3}
+.coach-reader.ok .book{animation:coach-read .3s ease-in-out infinite}
+/* listener: headphones, head bobbing to the beat */
+.coach-listener .coach-mascot{animation:coach-bob .67s ease-in-out infinite}
+@keyframes coach-bob{0%,100%{transform:rotate(-3deg) translateY(0)}50%{transform:rotate(3deg) translateY(-3px)}}
+.coach-listener.ok .arm-l,.coach-listener.ok .arm-r{animation:coach-wave .35s ease-in-out infinite}
+@keyframes coach-wave{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+
+/* wrong answer in every scene: Noto is sad (drooping, frown, falling tear) */
+.coach.bad .coach-mascot{animation:coach-droop .6s ease-out forwards}
+@keyframes coach-droop{to{transform:rotate(-7deg) translateY(5px)}}
+.coach.bad .nt-mascot-smile{display:none}
+.coach.bad .nt-mascot-frown{display:block!important;animation:none}
+.coach.bad .nt-mascot-eye{animation:none;transform:translateY(2px)}
+.coach .tear{display:none}
+.coach.bad .tear{display:block;animation:coach-tear 1.2s ease-in infinite}
+@keyframes coach-tear{0%{transform:translateY(0);opacity:1}100%{transform:translateY(14px);opacity:0}}
+
+/* comic speech bubble */
+.coach-bubble{position:absolute;right:6px;top:8px;max-width:52%;padding:7px 10px;border:3px solid #1F1B2E;border-radius:16px;background:#fff;color:#1F1B2E;font:800 12.5px/1.2 "Baloo 2",Nunito,system-ui,sans-serif;text-align:center;opacity:0;transform:scale(.6);transform-origin:20% 100%;pointer-events:none;z-index:3}
+.coach-bubble::after{content:'';position:absolute;left:14px;bottom:-12px;width:14px;height:14px;background:inherit;border-right:3px solid #1F1B2E;border-bottom:3px solid #1F1B2E;transform:rotate(45deg)}
+.coach-bubble.show{opacity:1;transform:scale(1);transition:transform .25s cubic-bezier(.2,1.6,.4,1),opacity .15s}
+.coach-bubble.good{background:#D7F7E6}
+.coach-bubble.bad{background:#FFE1E4}
+
+/* hint button */
+.lv-hint{margin:0 auto;padding:8px 16px;border-radius:999px;background:var(--sun);color:var(--on-orange);border:2px solid var(--sun-depth);box-shadow:0 3px 0 var(--sun-depth);font-weight:800;cursor:pointer}
+.lv-hint:disabled{opacity:.45;box-shadow:none;cursor:default}
+.lv-opt.hinted{opacity:.3;text-decoration:line-through;pointer-events:none}
+
+/* confetti */
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.confetti i{position:absolute;top:-16px;width:10px;height:16px;border-radius:2px;animation:confetti-fall linear forwards}
+@keyframes confetti-fall{0%{transform:translate3d(0,0,0) rotate(0)}100%{transform:translate3d(var(--dx),105vh,0) rotate(var(--rot))}}
+
+/* games: Noto with a prop as the card icon */
+.gm-icon{width:76px;height:76px;background:color-mix(in srgb,var(--gc) 16%,var(--panel))!important}
+.gm-icon .mini-noto{width:62px;height:62px;overflow:visible}
+.gm-icon .mini-noto .nt-mascot-shadow{display:none}
+html.kid .gm-icon{background:rgba(255,255,255,.3)!important}
+.gm-card.c4{--gc:#4C5BD4}
+header.top .chip.rank{white-space:nowrap}

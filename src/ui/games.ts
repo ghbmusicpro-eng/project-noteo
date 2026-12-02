@@ -9,6 +9,9 @@ import { playNote, audio } from '../io/audio';
 import { sfx } from './sfx';
 import { chordRunner } from './chordrun';
 import { noteCrossing } from './crossing';
+import { coachScene, miniNoto, type CoachKind } from './coach-scenes';
+import { cheer, sulk } from './coach-lines';
+import { confetti } from './confetti';
 
 type Inputs = Parameters<typeof chordRunner>[0];
 const G = {
@@ -27,7 +30,8 @@ const ICONS = [
   '<rect x="3" y="4" width="8" height="11" rx="2"/><rect x="13" y="9" width="8" height="11" rx="2"/>',
   '<path d="M4 18h16"/><circle cx="9" cy="10" r="3"/><path d="M12 10V3"/><rect x="15" y="12" width="4" height="6"/>',
 ];
-const icon = (i: number) => { const s = h('span', { class: 'gm-icon', 'aria-hidden': 'true' }); s.innerHTML = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[i]}</svg>`; return s; };
+const GAME_NOTO: CoachKind[] = ['reader', 'listener', 'piano', 'reader', 'conductor'];
+const icon = (i: number) => { const s = h('span', { class: 'gm-icon', 'aria-hidden': 'true' }); s.append(miniNoto(GAME_NOTO[i] ?? 'piano')); return s; };
 
 export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerender: () => void): HTMLElement {
   const L = tr();
@@ -38,8 +42,11 @@ export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerende
 }
 
 const endScreen = (title: string, line: string, xp: number, won: boolean, again: () => void, back: () => void) => {
-  if (won) sfx('level-passed');
-  return h('div', { class: 'lv-end' }, h('div', { class: 'lv-stars' }, won ? '★★★' : '★☆☆'), h('h2', {}, title), h('p', {}, line), h('div', { class: 'lv-xp big' }, `+${xp} XP`),
+  if (won) { sfx('level-passed'); confetti(); }
+  const kinds: CoachKind[] = ['piano', 'listener', 'reader', 'conductor'];
+  const coach = coachScene(kinds[Math.floor(Math.random() * kinds.length)]);
+  setTimeout(() => { coach.react(won); coach.say(won ? cheer(getLang()) : sulk(getLang(), false), won); }, 250);
+  return h('div', { class: 'lv-end' }, coach.el, h('div', { class: 'lv-stars' }, won ? '★★★' : '★☆☆'), h('h2', {}, title), h('p', {}, line), h('div', { class: 'lv-xp big' }, `+${xp} XP`),
     h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: again }, tr().again), h('button', { onclick: back }, tr().back)));
 };
 const head = (back: () => void, title: string, ...right: HTMLElement[]) => { const i = tr().g.findIndex((g) => g[0] === title); return h('div', {}, h('div', { class: 'gm-head' }, h('button', { onclick: back, 'aria-label': tr().back }, '✕'), h('b', {}, title), h('span', { style: { flex: '1' } }), ...right), tr().how[i] ? h('p', { class: 'gm-explain' }, tr().how[i]) : ''); };

@@ -17,12 +17,17 @@ const SOON: L3 = { en: 'Coming soon', fr: 'Bientôt', es: 'Próximamente' };
 const TITLE: L3 = { en: 'Video lessons', fr: 'Leçons vidéo', es: 'Lecciones en vídeo' };
 const SUB: L3 = { en: 'Pick a category and learn at your pace.', fr: 'Choisis une catégorie et apprends à ton rythme.', es: 'Elige una categoría y aprende a tu ritmo.' };
 
-const VIDEO_SRC = '/videos/noteo_intro_piano_EN_voice_music.mp4';
+const VIDEO_SRC: Record<keyof L3, string> = {
+  en: '/videos/noteo_intro_piano_EN_voice_music.mp4',
+  fr: '/videos/noteo_intro_piano_fr.mp4',
+  es: '/videos/noteo_intro_piano_es.mp4',
+};
 const THUMB_AT = 8;
 
-const buildPlayer = () => {
+const buildPlayer = (lg: keyof L3) => {
+  const src = VIDEO_SRC[lg] ?? VIDEO_SRC.en;
   const video = h('video', { class: 'vid-video', playsinline: true, preload: 'metadata', controlslist: 'nodownload', disablepictureinpicture: true },
-    h('source', { src: VIDEO_SRC, type: 'video/mp4' }));
+    h('source', { src, type: 'video/mp4' }));
   const icon = (path: string) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '22'); svg.setAttribute('height', '22');
@@ -44,7 +49,7 @@ const buildPlayer = () => {
   const bottom = h('div', { class: 'vid-bottom' }, h('div', { class: 'vid-left' }, play, mute, volume), h('div', { class: 'vid-seekwrap' }, seek), h('div', { class: 'vid-right' }, timing, speed, menu, close));
   const bar = h('div', { class: 'vid-bar' }, bottom, menuPanel);
   const player = h('div', { class: 'vid-player' }, video, bar);
-  const thumb = h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('video', { src: VIDEO_SRC, preload: 'metadata', muted: true, playsinline: true }));
+  const thumb = h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('video', { src, preload: 'metadata', muted: true, playsinline: true }));
   const stop = () => { video.pause(); player.classList.remove('vid-expanded'); menu.setAttribute('aria-expanded', 'false'); };
   const open = h('button', { class: 'vid-ready', type: 'button' }, '▶ Play');
   const status = h('span', { role: 'status', class: 'dim' });
@@ -99,9 +104,9 @@ export function videosScreen(): HTMLElement {
       h('h2', {}, TITLE[lg]), h('p', { class: 'dim' }, SUB[lg]),
       h('div', { class: 'vid-cats', role: 'tablist' }, ...CATS.map((c) => h('button', { class: 'pill vid-cat' + (c.id === active ? ' on' : ''), role: 'tab', 'aria-selected': String(c.id === active), onclick: () => { active = c.id; draw(); } }, h('span', { 'aria-hidden': 'true' }, c.icon + ' '), c.title[lg]))),
       h('div', { class: 'vid-grid' }, ...cat.lessons.map((l, i) => {
-        const isFirstTheory = cat.id === 'theory' && i === 0 && lg === 'en';
+        const isFirstTheory = cat.id === 'theory' && i === 0;
         return h('div', { class: 'vid-card' },
-          ...(isFirstTheory ? [buildPlayer()] : [h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('span', {}, '▶')),
+          ...(isFirstTheory ? [buildPlayer(lg)] : [h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('span', {}, '▶')),
             h('b', {}, `${i + 1}. ${l[lg]}`),
             h('span', { class: 'chip vid-soon' }, SOON[lg])]));
       })));

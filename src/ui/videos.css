@@ -1,0 +1,41 @@
+/* video lessons */
+.videos h2{margin:6px 0 2px}
+.vid-cats{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}
+.vid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.vid-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:22px;border:2px solid var(--border);background:var(--panel);box-shadow:0 3px 0 var(--border)}
+.vid-thumb{display:grid;place-items:center;aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 30%,var(--panel)),color-mix(in srgb,var(--accent2) 30%,var(--panel)));overflow:hidden;position:relative}
+.vid-thumb video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.vid-thumb span{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--orange);color:var(--on-orange);font-size:20px;box-shadow:0 4px 0 var(--orange-depth)}
+.vid-soon{align-self:flex-start;background:var(--sun);color:var(--on-orange)}
+.vid-player{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;background:#000;overflow:hidden;display:none}
+.vid-video{width:100%;height:100%;object-fit:contain;display:block}
+.vid-lesson{display:flex;flex-direction:column;gap:8px}
+.vid-bar{display:none}
+.vid-player.vid-expanded{display:block;position:fixed;inset:0;z-index:10000;width:100vw;height:100dvh;aspect-ratio:auto;border-radius:0;background:#080611}
+.vid-player:fullscreen{width:100%;height:100%;border-radius:0}
+.vid-expanded .vid-bar{position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(transparent,rgba(8,6,17,.92) 40%)}
+.vid-bottom{display:flex;align-items:center;gap:12px;width:100%}
+.vid-left{display:flex;align-items:center;gap:8px;flex:none}
+.vid-seekwrap{flex:1;min-width:80px;display:flex;align-items:center}
+.vid-right{display:flex;align-items:center;gap:8px;flex:none}
+.vid-control{display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px;border:2px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);cursor:pointer}
+.vid-control[aria-pressed=true]{background:var(--orange);color:var(--on-orange)}
+.vid-volume{width:clamp(60px,14vw,140px);accent-color:var(--orange);cursor:pointer}
+.vid-seek{flex:1;width:100%;accent-color:var(--orange);cursor:pointer;min-width:0}
+.vid-timing{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;color:#fff;font-size:.95em}
+.vid-speed{accent-color:var(--orange);background:var(--panel);color:var(--text);border:2px solid var(--border);border-radius:12px;padding:8px 10px;font-weight:700;cursor:pointer}
+.vid-menu{position:absolute;bottom:76px;right:16px;display:none;gap:10px;align-items:center;padding:10px 14px;border:2px solid var(--border);border-radius:16px;background:var(--panel);box-shadow:0 4px 0 var(--border)}
+.vid-menu.open{display:flex}
+.vid-menu span{font-weight:700}
+.vid-ready{align-self:flex-start;border:0;border-radius:14px;padding:8px 16px;background:var(--orange);color:var(--on-orange);box-shadow:0 3px 0 var(--orange-depth);font-weight:800;cursor:pointer}
+.vid-ready:hover{filter:brightness(1.07)}
+.vid-ready:focus-visible,.vid-control:focus-visible,.vid-volume:focus-visible{outline:3px solid var(--indigo);outline-offset:3px}
+
+/* Noteo-style checkboxes everywhere */
+label.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:700;margin:6px 14px 6px 0}
+label.switch input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;display:grid;place-items:center;width:26px;height:26px;margin:0;border-radius:9px;border:2px solid var(--border);background:var(--panel);box-shadow:0 2px 0 var(--border);cursor:pointer;transition:background .15s,border-color .15s}
+label.switch input[type=checkbox]::after{content:"";width:12px;height:7px;margin-top:-3px;border-left:3.5px solid #fff;border-bottom:3.5px solid #fff;border-radius:1px;transform:rotate(-45deg) scale(0);transition:transform .15s}
+label.switch input[type=checkbox]:checked{background:var(--indigo);border-color:var(--indigo);box-shadow:0 2px 0 var(--indigo-depth)}
+label.switch input[type=checkbox]:checked::after{transform:rotate(-45deg) scale(1)}
+label.switch input[type=checkbox]:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+label.switch input[type=checkbox]:disabled{opacity:.45;cursor:not-allowed}

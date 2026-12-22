@@ -166,13 +166,34 @@ export class PianoView {
   private badgeCols = new Map<number, number>();
   private stageState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private last: Partial<Record<'R' | 'L', [HandPress[], boolean]>> = {};
+  private pendingClip: string | null = null;
+  /** Plays a recorded real-pianist hand movement on the 3D hands (null = hands follow the notes). */
+  playHandClip(name: string | null) {
+    this.pendingClip = name;
+    if (!this.handsOn) return;
+    if (this.stageState === 'idle') this.startStage();
+    if (this.stage) void this.stage.playClip(name);
+  }
+  private stageW = 0;
+  private ro: ResizeObserver | null = null;
+  /** the hand canvas must always be as wide as the keyboard: rebuild it when the window (and so the keyboard) changes size */
+  private checkStageSize() {
+    const w = this.vp.clientWidth;
+    if (!this.ro && typeof ResizeObserver !== 'undefined') { this.ro = new ResizeObserver(() => this.checkStageSize()); this.ro.observe(this.vp); }
+    if (this.stage && w && Math.abs(w - this.stageW) > 2) {
+      this.stage.dispose(); this.stage = null; this.stageState = 'idle'; this.sig = {};
+      this.startStage();
+    }
+  }
   private startStage() {
-    this.stageState = 'loading';
-    const vpW = this.vp.clientWidth || 800;
+    const vpW = this.vp.clientWidth;
+    if (!vpW) { this.stageState = 'idle'; return; } // not laid out yet: try again on the next call (a wrong width clips the hands)
+    this.stageState = 'loading'; this.stageW = vpW;
     void HandStage.create(this.wrap, vpW, 260, vpW / this.visWhites).then((st) => {
       this.stage = st;
       this.stageState = st ? 'ready' : 'failed';
       if (st) st.onFrame = () => this.drawBadges();
+      if (st && this.pendingClip) void st.playClip(this.pendingClip);
       this.sig = {};
       for (const h of ['R', 'L'] as const) { const l = this.last[h]; if (l) this.setHand(h, l[0], l[1]); }
     });
@@ -201,8 +222,9 @@ export class PianoView {
     const wpx = this.wpxFull();
     const a = presses[0];
     const xa = this.xOf(Math.min(this.high, Math.max(this.low, a.midi)), wpx) - this.offset;
+    this.checkStageSize();
     if (this.stageState === 'idle') this.startStage();
-    if (this.stageState === 'loading') return;
+    if (this.stageState === 'loading' || this.stageState === 'idle') return;
     if (this.stage) {
       const black = (mm: number) => BLACK.has(mm % 12);
       const keys = new Map<number, { x: number; y: number }>();

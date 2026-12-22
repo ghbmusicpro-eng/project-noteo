@@ -1,0 +1,1 @@
+{ "framework": "vite", "buildCommand": "npx vite build", "outputDirectory": "dist", "rewrites": [{ "source": "/((?!videos/|instruments/|voices/|noteo/|sfx/|assets/).*)", "destination": "/index.html" }] }

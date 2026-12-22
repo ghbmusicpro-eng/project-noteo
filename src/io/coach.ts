@@ -15,7 +15,8 @@ function loadClip(lang: string, id: string): Promise<AudioBuffer | null> {
   if (!p) {
     p = new Promise<ArrayBuffer>((resolve, reject) => {
       const x = new XMLHttpRequest();
-      x.open('GET', `./voices/${key}.opus`);
+      const extension = id.startsWith('scales/') ? 'wav' : 'opus';
+      x.open('GET', `./voices/${lang}/${id.split('/').map(encodeURIComponent).join('/')}.${extension}`);
       x.responseType = 'arraybuffer';
       x.onload = () => ((x.status === 200 || x.status === 0) && x.response && (x.response as ArrayBuffer).byteLength ? resolve(x.response as ArrayBuffer) : reject(new Error('missing')));
       x.onerror = () => reject(new Error('network'));
@@ -42,9 +43,13 @@ export async function sayClips(ids: string[], fallbackText: string): Promise<voi
   stopSpeaking();
   const token = clipToken;
   const lang = getLang();
+  if (lang === 'en' && ids.some((id) => id.startsWith('warm_'))) return;
   const bufs = await Promise.all(ids.map((id) => loadClip(lang, id)));
   if (token !== clipToken) return;
-  if (bufs.some((b) => !b)) return say(fallbackText);
+  if (bufs.some((b) => !b)) {
+    if (ids.some((id) => id.startsWith('scales/'))) return;
+    return say(fallbackText);
+  }
   const ctx = audio();
   let t = ctx.currentTime + 0.05;
   let last: AudioBufferSourceNode | null = null;

@@ -80,7 +80,7 @@ export function pianoTiles(
   );
 
   const kbWrap = h('div', { style: 'flex-shrink:0;background:#fff;padding:8px 18px 10px;border-top:2px solid #E6E2F2' },
-    h('div', { 'data-piano': 'C4-C5' })
+    h('div', { 'data-piano': 'C4-C5', style: 'font-size:0!important;line-height:0!important' })
   );
 
   const root = h('div', { style: 'width:100%;height:100%;display:flex;flex-direction:column' },
@@ -114,9 +114,9 @@ export function pianoTiles(
 
     ctx.strokeStyle = '#1F1B2E';
     ctx.lineWidth = 1.5;
-    ctx.font = `bold ${H * 0.16}px serif`;
+    ctx.font = `bold ${H * 0.16 * 0.77}px serif`;
     ctx.fillStyle = '#1F1B2E';
-    ctx.fillText('𝄞', 6, H * 0.72);
+    ctx.fillText('𝄞', 6 - 7, H * 0.72 + 17);
 
     for (let i = 0; i < 5; i++) {
       const y = staffY(i);

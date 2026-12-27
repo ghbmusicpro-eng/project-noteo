@@ -190,7 +190,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
         next
           ? h('button', { class: 'primary big', onclick: () => root.replaceWith(play(li + 1, award, rerender)) }, L.nextLevel)
           : h('button', { class: 'primary big', onclick: rerender }, L.back),
-        next ? h('button', { onclick: rerender }, L.back) : null,
+        next ? h('button', { onclick: rerender }, L.back) : '',
         h('button', { onclick: () => root.replaceWith(play(li, award, rerender, chain)) }, L.replay))));
   };
   render();

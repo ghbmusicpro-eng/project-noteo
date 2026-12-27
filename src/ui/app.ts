@@ -204,7 +204,7 @@ export class App {
     this.pendingPassage = null;
     if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
     else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); });
-    else if (s.kind === 'game') { markPassed(s.id); this.shell('games', chordRunner(this.inputs, (x) => this.award(x), () => this.learn())); }
+    else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
     else if (s.kind === 'import') this.importStep(s.id);
     else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
   }
@@ -710,7 +710,7 @@ export class App {
       const played = ps.region, bothHands = ps.hand === 'both';
       const out = ps.submit(report);
       // a passage counts once it is played through with both hands
-      if (pathId && pathRange && (out.pieceDone || (report.passed && bothHands && played.firstMeasure <= pathRange[0] && played.lastMeasure >= pathRange[1]))) markPassed(pathId);
+      if (pathId && pathRange && bothHands && (out.pieceDone || (report.passed && played.firstMeasure <= pathRange[0] && played.lastMeasure >= pathRange[1]))) markPassed(pathId);
       const reg = ps.region;
       const tempoPct = ps.bpm / Math.max(1, ps.targetBpm);
       const bars = (reg.endBeat - reg.startBeat) / piece.measures[0].length;
@@ -760,7 +760,10 @@ export class App {
       if (pathId) {
         const stepDone = pathRange ? loadJourney().passed.includes(pathId) : out.pieceDone;
         if (stepDone) fb.append(h('button', { class: 'primary big', onclick: () => this.learn() }, pathText().next));
-        else if (!report.passed) fb.append(h('button', { class: 'pill', onclick: () => { ps.setBpm(Math.round(ps.bpm * 0.75)); results = undefined; refresh(); } }, pathText().slow));
+        else if (!report.passed) fb.append(
+          h('button', { class: 'pill', onclick: () => { ps.setBpm(Math.round(ps.bpm * 0.75)); results = undefined; refresh(); } }, pathText().slow),
+          h('button', { class: 'pill', onclick: () => { ps.hand = 1; results = undefined; refresh(); } }, { en: 'Right hand only', fr: 'Main droite seule', es: 'Solo mano derecha' }[getLang() as 'en' | 'fr' | 'es']));
+        else if (ps.hand !== 'both') fb.append(h('button', { class: 'pill', onclick: () => { ps.hand = 'both'; results = undefined; refresh(); } }, { en: 'Both hands', fr: 'Les deux mains', es: 'Las dos manos' }[getLang() as 'en' | 'fr' | 'es']));
       }
       refresh();
     };

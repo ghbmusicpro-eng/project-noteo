@@ -6,12 +6,13 @@ import { h } from './dom';
 import { getLang } from '../i18n/strings';
 import { dailyXp } from './home';
 import { levelInfo, levelStars } from './levels';
+import { gameTitle } from './games';
 import type { Step } from '../core/journey';
 
 const S = {
-  en: { cont: 'Continue', start: 'Start', path: 'Path', profile: 'Profile', first: 'First steps', piece: 'Your piece', review: 'Review · {x}', warm: 'Play the scale', game: 'Game · Chord Runner', imp: 'Bring your piece', bars: 'bars {x}', whole: 'The whole piece', goal: 'Daily goal', streak: '{n} days' },
-  fr: { cont: 'Continuer', start: 'Commencer', path: 'Chemin', profile: 'Profil', first: 'Premiers pas', piece: 'Ton morceau', review: 'Révision · {x}', warm: 'Joue la gamme', game: 'Jeu · Chord Runner', imp: 'Apporte ton morceau', bars: 'mesures {x}', whole: 'Le morceau en entier', goal: 'Objectif du jour', streak: '{n} jours' },
-  es: { cont: 'Continuar', start: 'Empezar', path: 'Camino', profile: 'Perfil', first: 'Primeros pasos', piece: 'Tu pieza', review: 'Repaso · {x}', warm: 'Toca la escala', game: 'Juego · Chord Runner', imp: 'Trae tu pieza', bars: 'compases {x}', whole: 'La pieza entera', goal: 'Objetivo del día', streak: '{n} días' },
+  en: { cont: 'Continue', start: 'Start', path: 'Path', profile: 'Profile', first: 'First steps', piece: 'Your piece', review: 'Review · {x}', warm: 'Play the scale', game: 'Game · {x}', imp: 'Bring your piece', bars: 'bars {x}', whole: 'The whole piece', goal: 'Daily goal', streak: '{n} days' },
+  fr: { cont: 'Continuer', start: 'Commencer', path: 'Chemin', profile: 'Profil', first: 'Premiers pas', piece: 'Ton morceau', review: 'Révision · {x}', warm: 'Joue la gamme', game: 'Jeu · {x}', imp: 'Apporte ton morceau', bars: 'mesures {x}', whole: 'Le morceau en entier', goal: 'Objectif du jour', streak: '{n} jours' },
+  es: { cont: 'Continuar', start: 'Empezar', path: 'Camino', profile: 'Perfil', first: 'Primeros pasos', piece: 'Tu pieza', review: 'Repaso · {x}', warm: 'Toca la escala', game: 'Juego · {x}', imp: 'Trae tu pieza', bars: 'compases {x}', whole: 'La pieza entera', goal: 'Objetivo del día', streak: '{n} días' },
 };
 const tr = () => S[(getLang() as keyof typeof S) in S ? (getLang() as keyof typeof S) : 'en'];
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
@@ -21,7 +22,8 @@ function stepLabel(s: Step): string {
   const L = tr();
   if (s.kind === 'lesson') return fill(L.review, { x: levelInfo()[s.lesson].title });
   if (s.kind === 'passage') return fill(L.bars, { x: s.passage.label });
-  return { warm: L.warm, game: L.game, import: L.imp, whole: L.whole }[s.kind];
+  if (s.kind === 'game') return fill(L.game, { x: gameTitle(s.game) });
+  return { warm: L.warm, import: L.imp, whole: L.whole }[s.kind];
 }
 
 export interface PathCtx {

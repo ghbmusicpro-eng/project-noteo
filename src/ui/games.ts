@@ -33,9 +33,13 @@ const ICONS = [
 const GAME_NOTO: CoachKind[] = ['reader', 'listener', 'piano', 'reader', 'conductor'];
 const icon = (i: number) => { const s = h('span', { class: 'gm-icon', 'aria-hidden': 'true' }); s.append(miniNoto(GAME_NOTO[i] ?? 'piano')); return s; };
 
-export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerender: () => void): HTMLElement {
+export const gameTitle = (i: number): string => tr().g[i][0];
+
+export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerender: () => void, start?: number): HTMLElement {
   const L = tr();
-  const open = (i: number) => page.replaceWith([noteCrossing, bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](award, rerender));
+  const make = (i: number) => [noteCrossing, bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](award, rerender);
+  if (start !== undefined) return make(start);
+  const open = (i: number) => page.replaceWith(make(i));
   const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),
     h('div', { class: 'gm-grid' }, ...L.g.map(([t, sub, tag], i) => h('button', { class: `gm-card c${i}`, onclick: () => open(i) }, icon(i), h('span', { class: 'gm-tag' }, tag), h('b', {}, t), h('span', { class: 'gm-sub' }, sub), h('span', { class: 'gm-go' }, L.play + ' →')))));
   return page;

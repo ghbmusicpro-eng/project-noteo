@@ -8,7 +8,8 @@ import type { Piece } from './types';
 export interface JourneyState { passed: string[]; later: string[]; builtin?: string }
 
 export type Step = { id: string; done: boolean } & (
-  | { kind: 'warm' | 'game' | 'import' }
+  | { kind: 'warm' | 'import' }
+  | { kind: 'game'; game: number }
   | { kind: 'lesson'; lesson: number }
   | { kind: 'passage'; piece: Piece; passage: Passage }
   | { kind: 'whole'; piece: Piece }
@@ -45,7 +46,7 @@ export function buildJourney(o: { lessons: boolean[]; pieces: Piece[]; mastered:
     const i = lesson++;
     steps.push({ id: `lesson:${i}`, kind: 'lesson', lesson: i, done: o.lessons[i] });
     if (i === 3) steps.push({ id: 'warm:1', kind: 'warm', done: passed.has('warm:1') });
-    if (i === 5) steps.push({ id: 'game:0', kind: 'game', done: passed.has('game:0') });
+
   };
   const addImport = (n: number) => steps.push({ id: `import:${n}`, kind: 'import', done: n < o.pieces.length });
 
@@ -69,6 +70,8 @@ export function buildJourney(o: { lessons: boolean[]; pieces: Piece[]; mastered:
     addLesson();
     if (!o.pieces.length) addImport(n);
   }
+  // each of the five games gets its own step, whatever the number of lessons
+  for (let g = 0; g < 5; g++) steps.splice(5 + g * 4, 0, { id: `game:${g}`, kind: 'game', game: g, done: passed.has(`game:${g}`) });
   return steps;
 }
 

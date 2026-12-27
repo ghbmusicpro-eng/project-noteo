@@ -11,6 +11,7 @@ import { getLang } from '../i18n/strings';
 import { sfx } from './sfx';
 import { chordRunner } from './chordrun';
 import { Inputs } from '../io/inputs';
+import { gamesScreen } from './games';
 import { coachScene, type CoachKind } from './coach-scenes';
 import { cheer, sulk, hintSaid, hintLabel, noHints, MAX_HINTS } from './coach-lines';
 import { confetti } from './confetti';

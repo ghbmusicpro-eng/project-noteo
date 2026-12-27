@@ -37,34 +37,55 @@ const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w
 
 const BPM = 90, SPB = 60 / BPM;
 interface Q { prompt: string; visual?: () => HTMLElement; meter?: boolean; play?: (start: number) => void; options: string[]; answer: string; why: string }
-const MIDI = [60, 62, 64, 65, 67, 69, 71];
-const rnd = (n: number) => Math.floor(Math.random() * n);
+const SCALE_3 = [60, 62, 64];
+const SCALE_5 = [60, 62, 64, 65, 67];
+const SCALE_7 = [60, 62, 64, 65, 67, 69, 71];
+const SCALE_8 = [60, 62, 64, 65, 67, 69, 71, 72];
+const SCALE_9 = [60, 62, 64, 65, 67, 69, 71, 72, 74];
 const shuffle = <X>(a: X[]) => a.sort(() => Math.random() - 0.5);
-const pick4 = (answer: string, pool: string[]) => shuffle([answer, ...shuffle(pool.filter((x) => x !== answer)).slice(0, 3)]);
-
-function staffNote(step: number): HTMLElement {
-  const y = 112 - step * 8, up = step < 4;
-  const ledger = step <= -2 ? '<line x1="244" y1="128" x2="296" y2="128" stroke="#1e1b2e" stroke-width="1.6"/>' : '';
+const WHITE = [0, 2, 4, 5, 7, 9, 11];
+const noteLabel = (m: number) => tr().names[WHITE.indexOf(((m % 12) + 12) % 12)] ?? '?';
+function staffMelody(midis: number[], showNames: boolean): HTMLElement {
   const box = h('div', { class: 'lv-staff' });
-  box.innerHTML = `<svg viewBox="0 0 520 160" role="img" aria-label="note"><g stroke="#1e1b2e" stroke-width="1.6">${[48, 64, 80, 96, 112].map((v) => `<line x1="20" y1="${v}" x2="500" y2="${v}"/>`).join('')}</g><text x="30" y="112" font-family="Bravura,serif" font-size="64" fill="#1e1b2e">&#xE050;</text>${ledger}<ellipse cx="270" cy="${y}" rx="12" ry="8.6" fill="#1e1b2e" transform="rotate(-20 270 ${y})"/><line x1="${up ? 281 : 259}" y1="${y}" x2="${up ? 281 : 259}" y2="${up ? y - 54 : y + 54}" stroke="#1e1b2e" stroke-width="2.2"/></svg>`;
+  const notes = midis.map((m, i) => {
+    const y = 100 - ((m - 60) / 2) * 6;
+    const x = 60 + i * 90;
+    const label = showNames ? `<text x="${x}" y="${y + 22}" font-size="11" fill="#4C5BD4" text-anchor="middle" font-weight="bold">${noteLabel(m)}</text>` : '';
+    return `<ellipse cx="${x}" cy="${y}" rx="10" ry="7" fill="#1e1b2e" transform="rotate(-20 ${x} ${y})"/><line x1="${x + 9}" y1="${y}" x2="${x + 9}" y2="${y - 38}" stroke="#1e1b2e" stroke-width="2"/>${label}`;
+  }).join('');
+  box.innerHTML = `<svg viewBox="0 0 420 130" role="img" aria-label="melody"><g stroke="#1e1b2e" stroke-width="1.4">${[40, 55, 70, 85, 100].map((v) => `<line x1="20" y1="${v}" x2="400" y2="${v}"/>`).join('')}</g><text x="25" y="86" font-family="Bravura,serif" font-size="46" fill="#1e1b2e">&#xE050;</text>${notes}<line x1="50" y1="114" x2="370" y2="114" stroke="#FFC800" stroke-width="3" stroke-dasharray="6 4"/></svg>`;
   return box;
 }
-const RHYTHMS: Record<string, number[]> = { '♩ ♩ ♩ ♩': [0, 1, 2, 3], '♩ ♫ ♩ ♩': [0, 1, 1.5, 2, 3], '♫ ♫ ♩ ♩': [0, 0.5, 1, 1.5, 2, 3], '𝅗𝅥 ♩ ♩': [0, 2, 3] };
+interface ChordDef { root: number; type: 'maj' | 'min' }
+const melGen = (pattern: number[], scale: number[], chords: ChordDef[], bpm: number, showNames: boolean): Q[] => {
+  const L = tr(), spb = 60 / bpm, seq = [...pattern, ...pattern], qs: Q[] = [];
+  for (let s = 0; s < seq.length; s += 4) {
+    const chunk = seq.slice(s, s + 4).map((d) => ({ deg: Math.floor(d), half: !Number.isInteger(d) }));
+    const midi = chunk.map((c) => scale[c.deg % scale.length] + 12 * Math.floor(c.deg / scale.length));
+    const chord = chords[Math.floor(s / 8) % chords.length];
+    const iv = chord.type === 'min' ? [0, 3, 7] : [0, 4, 7];
+    qs.push({ prompt: L.q1, meter: true, play: (t: number) => { iv.forEach((x) => playNote(chord.root + x - 24, t, spb * 4, 0.22)); let tt = t; midi.forEach((m, j) => { playNote(m, tt, spb * 0.85, 0.7); tt += (chunk[j].half ? 0.5 : 1) * spb; }); }, visual: () => staffMelody(midi, showNames), options: [], answer: '', why: midi.map(noteLabel).join(' → ') });
+  }
+  return qs;
+};
 
 const MAKE: (() => Q[])[] = [
-  () => Array.from({ length: 5 }, () => { const L = tr(), step = rnd(9) - 2, name = L.names[((step + 2) % 7 + 7) % 7]; return { prompt: L.q1, visual: () => staffNote(step), options: pick4(name, L.names), answer: name, why: fill(L.was, { x: name }) }; }),
-  () => Array.from({ length: 5 }, () => { const L = tr(), i = [2, 4, 7][rnd(3)] % 7, name = L.names[i]; return { prompt: L.q2, meter: true, play: (s: number) => { playNote(60, s, SPB * 0.9, 0.6); playNote(MIDI[i] + (i === 0 ? 12 : 0), s + 2 * SPB, SPB * 1.8, 0.7); }, options: [L.names[2], L.names[4], L.names[0]], answer: name, why: fill(L.was, { x: name }) }; }),
-  () => Array.from({ length: 5 }, () => { const L = tr(), keys = Object.keys(RHYTHMS), k = keys[rnd(keys.length)]; return { prompt: L.q3, meter: true, play: (s: number) => RHYTHMS[k].forEach((b) => playNote(67, s + b * SPB, 0.3, 0.75)), options: keys, answer: k, why: fill(L.was, { x: k }) }; }),
-  () => Array.from({ length: 5 }, () => { const L = tr(), loud = Math.random() < 0.5; return { prompt: L.q4, meter: true, play: (s: number) => [60, 64, 67, 72].forEach((m, j) => playNote(m, s + j * SPB, SPB * 0.9, loud ? 0.95 : 0.3)), options: [L.soft, L.loud], answer: loud ? L.loud : L.soft, why: loud ? L.wasLoud : L.wasSoft }; }),
-  () => Array.from({ length: 5 }, () => { const E = xr(), k = Math.floor(Math.random() * 4), semis = [2, 4, 7, 12][k], r = 55 + Math.floor(Math.random() * 8); return { prompt: E.q5, meter: true, play: (s: number) => { playNote(r, s, SPB * 0.9, 0.7); playNote(r + semis, s + SPB, SPB * 1.8, 0.7); }, options: E.ints, answer: E.ints[k], why: fill(tr().was, { x: E.ints[k] }) }; }),
-  () => Array.from({ length: 5 }, () => { const E = xr(), maj = Math.random() < 0.5, r = 55 + Math.floor(Math.random() * 8), iv = maj ? [0, 4, 7] : [0, 3, 7]; return { prompt: E.q6, meter: true, play: (s: number) => { iv.forEach((x, j) => playNote(r + x, s + j * SPB * 0.5, SPB * 0.5, 0.65)); iv.forEach((x) => playNote(r + x, s + 2 * SPB, SPB * 2, 0.6)); }, options: [E.maj, E.min], answer: maj ? E.maj : E.min, why: fill(tr().was, { x: maj ? E.maj : E.min }) }; }),
-  () => Array.from({ length: 5 }, () => { const E = xr(), N = tr().names, n = 1 + Math.floor(Math.random() * 4), sharp = Math.random() < 0.5; const keys = sharp ? [N[4], N[1], N[5], N[2]] : [N[3], N[6] + '♭', N[2] + '♭', N[5] + '♭']; const sig = (sharp ? '♯' : '♭').repeat(n); return { prompt: E.q7, visual: () => h('div', { class: 'lv-sig' }, sig), options: keys, answer: keys[n - 1], why: fill(tr().was, { x: keys[n - 1] }) }; }),
-  () => Array.from({ length: 5 }, () => { const E = xr(), V: [string, number][] = [['♩', 1], ['♪', 0.5], ['𝅗𝅥', 2], ['♩.', 1.5]]; const a = V[Math.floor(Math.random() * 4)], b = V[Math.floor(Math.random() * 4)], sum = a[1] + b[1]; const fmt = (x: number) => (getLang() === 'en' ? String(x) : String(x).replace('.', ',')); const opts = [...new Set([sum, sum + 0.5, sum - 0.5 > 0 ? sum - 0.5 : sum + 1, sum + 1])].slice(0, 4).map(fmt).sort(); return { prompt: E.q8, visual: () => h('div', { class: 'lv-sig' }, a[0] + ' + ' + b[0]), options: opts, answer: fmt(sum), why: fill(tr().was, { x: fmt(sum) }) }; }),
+  () => melGen([0, 1, 2, 1, 0], SCALE_3, [{ root: 60, type: 'maj' }], 60, true),
+  () => melGen([0, 1, 2, 4, 3, 2], SCALE_5, [{ root: 60, type: 'maj' }], 60, true),
+  () => melGen([0, 1, 2, 3, 4, 3, 2, 1], SCALE_7, [{ root: 60, type: 'maj' }, { root: 67, type: 'maj' }], 70, false),
+  () => melGen([2, 1, 0, 2, 4, 2], SCALE_5, [{ root: 60, type: 'maj' }, { root: 65, type: 'maj' }], 70, false),
+  () => melGen([0, 1, 2, 3, 4, 5, 4, 2], SCALE_7, [{ root: 60, type: 'maj' }, { root: 65, type: 'maj' }, { root: 67, type: 'maj' }], 80, false),
+  () => melGen([0, 2, 4, 2, 0], SCALE_5, [{ root: 60, type: 'maj' }, { root: 65, type: 'maj' }, { root: 67, type: 'maj' }], 80, false),
+  () => melGen([0, 0.5, 1, 1.5, 2, 2.5], SCALE_7, [{ root: 60, type: 'maj' }, { root: 65, type: 'maj' }, { root: 67, type: 'maj' }], 90, false),
+  () => melGen([0, 1, 0, 2, 1, 3, 2, 4], SCALE_5, [{ root: 60, type: 'maj' }, { root: 65, type: 'maj' }, { root: 67, type: 'maj' }], 100, false),
+  () => melGen([0, 2, 4, 6, 5, 4, 2, 0], SCALE_9, [{ root: 60, type: 'maj' }, { root: 65, type: 'maj' }, { root: 67, type: 'maj' }, { root: 60, type: 'maj' }], 110, false),
+  () => melGen([0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0], SCALE_8, [{ root: 60, type: 'maj' }, { root: 65, type: 'maj' }, { root: 67, type: 'maj' }, { root: 69, type: 'min' }, { root: 60, type: 'maj' }], 120, false),
 ];
-const COACH: (CoachKind | undefined)[] = ['reader', 'listener', 'conductor', 'conductor', 'piano', 'piano', 'reader', 'conductor'];
-const RHYTHM_LEVELS = [2, 7];
-const TIER = [0, 0, 1, 1, 2, 2, 2, 2], BOSS = [false, false, false, true, false, false, false, true];
-const OFFSET = ['8%', '52%', '70%', '30%', '10%', '48%', '72%', '36%'];
+const COACH: (CoachKind | undefined)[] = ['reader', 'reader', 'reader', 'piano', 'piano', 'listener', 'conductor', 'piano', 'reader', 'conductor'];
+const RHYTHM_LEVELS: number[] = [];
+const TIER = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1];
+const BOSS = [false, false, false, false, false, false, false, false, false, true];
+const OFFSET = ['8%', '18%', '28%', '38%', '48%', '56%', '64%', '72%', '80%', '88%'];
 
 type Inputs = Parameters<typeof chordRunner>[0];
 export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement {
@@ -125,12 +146,14 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
     } }, hintLabel(getLang(), hintsLeft)) as HTMLButtonElement;
     if (hintsLeft <= 0) hint.disabled = true;
     if (q.options.length === 0) {
+      sfx('right'); right++; combo++; best = Math.max(best, combo); xp += 5;
+      coach?.react(true); coach?.say(cheer(getLang()), true);
       opts.classList.add('answered');
+      hint.disabled = true;
       fb.className = 'lv-fb good';
-      fb.replaceChildren(h('b', {}, L.bravo), h('span', { class: 'lv-xp' }, '+5 XP'));
+      fb.replaceChildren(h('b', {}, combo >= 3 ? fill(L.streak, { n: combo }) : L.bravo), h('span', { class: 'lv-xp' }, '+5 XP'));
       fb.append(h('button', { class: 'primary', onclick: () => { i++; render(); } }, i === qs.length - 1 ? L.result : L.cont));
-      setTimeout(() => { if (!opts.classList.contains('answered')) return; }, 100);
-      setTimeout(() => { i++; render(); }, 4000);
+      timers.push(window.setTimeout(() => { i++; render(); }, 6000));
     } else {
       for (const o of q.options) opts.append(h('button', { class: 'lv-opt', onclick: (e: Event) => {
         if (opts.classList.contains('answered')) return;

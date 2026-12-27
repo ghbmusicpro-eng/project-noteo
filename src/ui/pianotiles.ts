@@ -56,7 +56,7 @@ export function pianoTiles(inputs: Inputs, award: (xp: number) => void, back: ()
   });
   const offOff = inputs.onOff((m) => down.delete(m));
   
-  const startBtn = h('button', { class: 'primary', onclick: toggle }, '▶ ' + L.start);
+  const startBtn = h('button', { class: 'primary', onclick: () => toggle() }, '▶ ' + L.start);
   
   const toggle = () => {
     if (finished) {
@@ -150,7 +150,7 @@ export function pianoTiles(inputs: Inputs, award: (xp: number) => void, back: ()
     }
     
     c.globalAlpha = 1;
-    const whites = [];
+    const whites: number[] = [];
     for (let m = 48; m <= 84; m++) if (!isBlack(m)) whites.push(m);
     const kw = (W - 80) / whites.length;
     

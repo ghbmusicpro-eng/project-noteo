@@ -1,5 +1,5 @@
 /**
- * Levels prototype: a small map of 4 levels on 2 tiers, each a short mini-game (5 questions).
+ * Levels prototype: a small map of levels on tiers, each a short mini-game (5 phrases).
  * Stars per level (3 = no mistake), XP per answer (double on a streak of 3+), the next level
  * unlocks once a level is passed. Listening levels show the time signature and tempo and give a
  * "1, 2, 3, 4" count-in. Text and note names follow the app language (C D E… in English,
@@ -23,7 +23,7 @@ const save = (s: number[]) => { try { localStorage.setItem(KEY, JSON.stringify(s
 const T = {
   en: { names: ['C', 'D', 'E', 'F', 'G', 'A', 'B'], title: 'Levels', intro: '10 levels of melody reading. Pass a level to unlock the next one.', tiers: ['Tier 1 · First melodies', 'Tier 2 · Full melodies'], lv: ['C D E', 'C D E G', 'C major scale', 'E D C motifs', 'Up to A', 'C major arpeggios', 'Eighth notes', 'Mixed rhythms', 'Up to B', 'Final challenge'], types: ['Reading', 'Reading', 'Reading', 'Reading', 'Reading', 'Arpeggios', 'Rhythm', 'Rhythm', 'Reading', 'Challenge'], locked: 'Locked', q1: 'Play the melody', q2: 'Listen: which note follows the C?', q3: 'Listen: which rhythm do you hear?', q4: 'This phrase is played…', soft: 'p (soft)', loud: 'f (loud)', was: 'It was {x}.', wasSoft: 'It was piano: played softly.', wasLoud: 'It was forte: played strongly.', listen: '▶ Listen', again: '↻ Again', bravo: 'Well done!', streak: 'Well done, streak ×{n}!', almost: 'Almost!', cont: 'Continue', result: 'See the result', question: 'phrase {i}/{n}', passed: 'Level passed!', bossPassed: 'Challenge passed!', retry: 'Try again?', score: '{r}/{n} right · best streak ×{b}', unlocked: 'Level {n} unlocked: {t}', back: 'Back to the map', nextLevel: 'Next level ›', replay: 'Play again', quit: 'Quit', count: 'Count-in' },
   fr: { names: ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'], title: 'Niveaux', intro: '10 niveaux de lecture mélodique. Réussis un niveau pour débloquer le suivant.', tiers: ['Palier 1 · Premières mélodies', 'Palier 2 · Mélodies complètes'], lv: ['Do Ré Mi', 'Do Ré Mi Sol', 'Gamme de Do', 'Motifs Mi Ré Do', 'Jusqu’à La', 'Arpèges de Do', 'Croches', 'Rythmes mélangés', 'Jusqu’à Si', 'Épreuve finale'], types: ['Lecture', 'Lecture', 'Lecture', 'Lecture', 'Lecture', 'Arpèges', 'Rythme', 'Rythme', 'Lecture', 'Épreuve'], locked: 'Verrouillé', q1: 'Joue la mélodie', q2: 'Écoute : quelle note suit le Do ?', q3: 'Écoute : quel rythme entends-tu ?', q4: 'Cette phrase est jouée…', soft: 'p (doux)', loud: 'f (fort)', was: 'C’était {x}.', wasSoft: 'C’était piano : joué doucement.', wasLoud: 'C’était forte : joué avec force.', listen: '▶ Écouter', again: '↻ Réécouter', bravo: 'Bravo !', streak: 'Bravo, série ×{n} !', almost: 'Presque !', cont: 'Continuer', result: 'Voir le résultat', question: 'phrase {i}/{n}', passed: 'Niveau réussi !', bossPassed: 'Épreuve réussie !', retry: 'Encore un essai ?', score: '{r}/{n} bonnes réponses · meilleure série ×{b}', unlocked: 'Niveau {n} débloqué : {t}', back: 'Retour à la carte', nextLevel: 'Niveau suivant ›', replay: 'Rejouer', quit: 'Quitter', count: 'Décompte' },
-  es: { names: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], title: 'Niveles', intro: '10 niveles de lectura melódica. Supera un nivel para desbloquear el siguiente.', tiers: ['Etapa 1 · Primeras melodías', 'Etapa 2 · Melodías completas'], lv: ['Do Re Mi', 'Do Re Mi Sol', 'Escala de Do', 'Motivos Mi Re Do', 'Hasta La', 'Arpegios de Do', 'Corcheas', 'Ritmos mezclados', 'Hasta Si', 'Desafío final'], types: ['Lectura', 'Lectura', 'Lectura', 'Lectura', 'Lectura', 'Arpegios', 'Ritmo', 'Ritmo', 'Lectura', 'Desafío'], locked: 'Bloqueado', q1: 'Toca la melodía', q2: 'Escucha: ¿qué nota sigue al Do?', q3: 'Escucha: ¿qué ritmo oyes?', q4: 'Esta frase se toca…', soft: 'p (suave)', loud: 'f (fuerte)', was: 'Era {x}.', wasSoft: 'Era piano: tocado suave.', wasLoud: 'Era forte: tocado con fuerza.', listen: '▶ Escuchar', again: '↻ Repetir', bravo: '¡Bien hecho!', streak: '¡Bien, racha ×{n}!', almost: '¡Casi!', cont: 'Continuar', result: 'Ver el resultado', question: 'frase {i}/{n}', passed: '¡Nivel superado!', bossPassed: '¡Desafío superado!', retry: '¿Otro intento?', score: '{r}/{n} aciertos · mejor racha ×{b}', unlocked: 'Nivel {n} desbloqueado: {t}', back: 'Volver al mapa', nextLevel: 'Siguiente nivel ›', replay: 'Repetir nivel', quit: 'Salir', count: 'Cuenta' },
+  es: { names: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], title: 'Niveles', intro: '10 niveles de lectura melódica. Supera un nivel para desbloquear el siguiente.', tiers: ['Etapa 1 · Primeras melodías', 'Etapa 2 · Melodías completas'], lv: ['Do Re Mi', 'Do Re Mi Sol', 'Escala de Do', 'Motivos Mi Re Do', 'Hasta La', 'Arpegios de Do', 'Corcheas', 'Ritmos mezclados', 'Hasta Si', 'Desafío final'], types: ['Lectura', 'Lectura', 'Lectura', 'Lectura', 'Lectura', 'Arpegios', 'Ritmo', 'Ritmo', 'Lectura', 'Desafío'], locked: 'Bloqueado', q1: 'Toca la melodía', q2: 'Escucha: ¿qué nota sigue al Do?', q3: 'Escucha: ¿qué ritmo oyes?', q4: 'Esta frase se toca…', soft: 'p (suave)', loud: 'f (fuerte)', was: 'Era {x}.', wasSoft: 'Era piano: tocado suave.', wasLoud: 'Era forte: tocado con fuerza.', listen: '▶ Escuchar', again: '↻ Repetir', bravo: '¡Bien hecho!', streak: '¡Bien, racha ×{n}!', almost: '¡Casi!', cont: 'Continuar', result: 'Ver el resultado', question: 'frase {i}/{n}', passed: '¡Nivel superado!', bossPassed: '¡Desafío superado!', retry: '¿Otro intento?', score: '{r}/{n} aciertos · mejor racha ×{b}', unlocked: 'Nivel {n} desbloqueado: {t}', back: 'Volver al mapa', nextLevel: 'Nivel siguiente ›', replay: 'Repetir nivel', quit: 'Salir', count: 'Cuenta' },
 };
 type Lang = keyof typeof T;
 const X = {
@@ -88,7 +88,11 @@ const TIER = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1];
 const BOSS = [false, false, false, false, false, false, false, false, false, true];
 const OFFSET = ['8%', '18%', '28%', '38%', '48%', '56%', '64%', '72%', '80%', '88%'];
 
-export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement {
+export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement { return h('div'); } // stub for app.ts
+export function startLevel(li: number, award: (xp: number) => void, rerender: () => void): HTMLElement { return h('div'); }
+export const levelInfo = () => ({ lv: [], tiers: [], locked: '' });
+export const levelStars = (): number[] => [];
+}
   const L = tr(), stars = load();
   const map = h('div', { class: 'lv-map' });
   map.append(h('div', { class: 'lv-scene', 'aria-hidden': 'true' }));
@@ -180,23 +184,18 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
     award(xp + bonus);
     reportResult(pass);
     const next = pass && chain && li + 1 < MAKE.length;
+    const unlockedNext = pass && chain && li + 1 < MAKE.length && !((load()[li + 1] ?? 0) > 0);
     root.replaceChildren(h('div', { class: 'lv-end' },
       h('div', { class: 'lv-stars' }, '★'.repeat(st) + '☆'.repeat(3 - st)),
       h('h2', {}, pass ? (BOSS[li] ? L.bossPassed : L.passed) : L.retry),
       h('p', {}, fill(L.score, { r: right, n: qs.length, b: best })),
+      unlockedNext ? h('p', { class: 'dim' }, fill(L.unlocked, { n: li + 2, t: L.lv[li + 1] })) : '',
       h('div', { class: 'lv-xp big' }, `+${xp + bonus} XP`),
-      next ? h('p', { class: 'good' }, fill(L.unlocked, { n: li + 2, t: L.lv[li + 1] })) : '',
       h('div', { class: 'row' },
-        next
-          ? h('button', { class: 'primary big', onclick: () => root.replaceWith(play(li + 1, award, rerender)) }, L.nextLevel)
-          : h('button', { class: 'primary big', onclick: rerender }, L.back),
-        next ? h('button', { onclick: rerender }, L.back) : '',
-        h('button', { onclick: () => root.replaceWith(play(li, award, rerender, chain)) }, L.replay))));
+        h('button', { class: 'primary big', onclick: () => root.replaceWith(play(li, award, rerender, false)) }, L.replay),
+        next ? h('button', { class: 'primary big', onclick: () => root.replaceWith(play(li + 1, award, rerender)) }, L.nextLevel) : '',
+        h('button', { onclick: rerender }, L.back))));
   };
   render();
   return root;
 }
-
-export const levelInfo = () => { const L = tr(); return MAKE.map((_, i) => ({ title: L.lv[i], type: L.types[i], tier: TIER[i], tierName: L.tiers[TIER[i]], boss: BOSS[i] })); };
-export const levelStars = load;
-export const startLevel = play;

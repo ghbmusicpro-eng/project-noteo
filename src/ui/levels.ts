@@ -10,6 +10,7 @@ import { playNote, click, audio } from '../io/audio';
 import { getLang } from '../i18n/strings';
 import { sfx } from './sfx';
 import { chordRunner } from './chordrun';
+import { Inputs } from '../io/inputs';
 import { coachScene, type CoachKind } from './coach-scenes';
 import { cheer, sulk, hintSaid, hintLabel, noHints, MAX_HINTS } from './coach-lines';
 import { confetti } from './confetti';
@@ -87,7 +88,6 @@ const TIER = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1];
 const BOSS = [false, false, false, false, false, false, false, false, false, true];
 const OFFSET = ['8%', '18%', '28%', '38%', '48%', '56%', '64%', '72%', '80%', '88%'];
 
-type Inputs = Parameters<typeof chordRunner>[0];
 export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement {
   const L = tr(), stars = load();
   const map = h('div', { class: 'lv-map' });

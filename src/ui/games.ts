@@ -47,6 +47,7 @@ export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerende
     if (i === 2) return bubbles(award, back);
     if (i === 3) return scales(award, back);
     if (i === 4) return memory(award, back);
+    if (i === 5) return chordRunner(inputs, award, back);
     return chordRunner(inputs, award, back);
   };
   if (start !== undefined) return make(start);

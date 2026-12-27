@@ -40,7 +40,15 @@ const levelChip = (lv: number) => h('span', { class: 'chip' }, `${tierText().lev
 
 export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerender: () => void, start?: number): HTMLElement {
   const L = tr();
-  const make = (i: number) => [noteCrossing, pianoTiles, bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](inputs, award, () => page.replaceWith(gamesScreen(inputs, award, rerender)));
+  const back = () => page.replaceWith(gamesScreen(inputs, award, rerender));
+  const make = (i: number) => [
+    () => noteCrossing(award, back),
+    () => pianoTiles([60, 62, 64, 65, 67, 69, 71, 72], award, () => {}, back),
+    () => bubbles(award, back),
+    () => scales(award, back),
+    () => memory(award, back),
+    () => chordRunner(inputs, award, rerender),
+  ][i]();
   if (start !== undefined) return make(start);
   const open = (i: number) => page.replaceWith(make(i));
   const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),

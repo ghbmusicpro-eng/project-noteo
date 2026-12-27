@@ -9,7 +9,7 @@ import { sfx } from './sfx';
 import { drawScene, drawMascot } from './scenery';
 import { gameLevel, reportResult } from './tiers';
 
-type Inputs = { on: (fn: (m: number) => void) => () => void; onOff: (fn: (m: number) => void) => () => void };
+import { Inputs } from '../io/inputs';
 type Fam = 'triad' | 'inv' | 'sev' | 'nine';
 const S = {
   en: { title: 'Chord Runner', intro: 'Play the chord to jump over each block. Use a MIDI keyboard, the computer keyboard, or click the right notes.', diff: ['Easy', 'Intermediate', 'Hard'], fams: { triad: 'Triads', inv: 'Inversions', sev: 'Sevenths', nine: 'Ninths' }, start: 'Start', play: 'Play', lives: 'Lives', score: 'Score', over: 'Game over', won: 'Level passed!', again: 'Play again', back: 'Back', bass: 'bass', names: ['C', 'D', 'E', 'F', 'G', 'A', 'B'] },

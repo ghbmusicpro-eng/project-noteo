@@ -20,9 +20,9 @@ import { toggleCard } from './toggle-card';
 
 const ONOFF = { en: { on: 'On', off: 'Off' }, fr: { on: 'Activé', off: 'Désactivé' }, es: { on: 'Activado', off: 'Desactivado' } };
 const PATH_TXT = {
-  en: { path: 'Path', later: 'Come back to it later', slow: 'Slow down', next: 'Continue', impTitle: 'Bring your piece', impText: 'Noteo will teach it to you in small passages.', web: 'On the web, a PDF does not become a piece to learn. Choose a MusicXML or MIDI file.', mine: 'Choose my file', builtin: 'Use a provided piece', skip: 'Later', settings: 'Settings', pieces: 'My pieces' },
-  fr: { path: 'Chemin', later: 'Y revenir plus tard', slow: 'Ralentir', next: 'Continuer', impTitle: 'Apporte ton morceau', impText: 'Noteo te l’apprend par petits passages.', web: 'Sur le web, un PDF ne devient pas un morceau à apprendre. Choisis un fichier MusicXML ou MIDI.', mine: 'Choisir mon fichier', builtin: 'Prendre un morceau fourni', skip: 'Plus tard', settings: 'Réglages', pieces: 'Mes morceaux' },
-  es: { path: 'Camino', later: 'Volver más tarde', slow: 'Más despacio', next: 'Continuar', impTitle: 'Trae tu pieza', impText: 'Noteo te la enseña en pasajes cortos.', web: 'En la web, un PDF no se convierte en una pieza para aprender. Elige un archivo MusicXML o MIDI.', mine: 'Elegir mi archivo', builtin: 'Usar una pieza incluida', skip: 'Más tarde', settings: 'Ajustes', pieces: 'Mis piezas' },
+  en: { piano: 'Piano', piece: 'My piece', profile: 'Profile', later: 'Come back to it later', slow: 'Slow down', next: 'Continue', impTitle: 'Bring your piece', impText: 'Noteo will teach it to you in small passages.', web: 'On the web, a PDF does not become a piece to learn. Choose a MusicXML or MIDI file.', mine: 'Choose my file', builtin: 'Use a provided piece', skip: 'Later', settings: 'Settings', pieces: 'My pieces' },
+  fr: { piano: 'Piano', piece: 'Morceau', profile: 'Profil', later: 'Y revenir plus tard', slow: 'Ralentir', next: 'Continuer', impTitle: 'Apporte ton morceau', impText: 'Noteo te l’apprend par petits passages.', web: 'Sur le web, un PDF ne devient pas un morceau à apprendre. Choisis un fichier MusicXML ou MIDI.', mine: 'Choisir mon fichier', builtin: 'Prendre un morceau fourni', skip: 'Plus tard', settings: 'Réglages', pieces: 'Mes morceaux' },
+  es: { piano: 'Piano', piece: 'Pieza', profile: 'Perfil', later: 'Volver más tarde', slow: 'Más despacio', next: 'Continuar', impTitle: 'Trae tu pieza', impText: 'Noteo te la enseña en pasajes cortos.', web: 'En la web, un PDF no se convierte en una pieza para aprender. Elige un archivo MusicXML o MIDI.', mine: 'Elegir mi archivo', builtin: 'Usar una pieza incluida', skip: 'Más tarde', settings: 'Ajustes', pieces: 'Mis piezas' },
 };
 const pathText = () => PATH_TXT[getLang() as 'en' | 'fr' | 'es'] ?? PATH_TXT.en;
 import { ScaleWarmup } from '../core/warmup';
@@ -35,8 +35,8 @@ import { levelsScreen } from './levels';
 import { gamesScreen } from './games';
 import { addDailyXp, importSheet } from './home';
 import { chordRunner } from './chordrun';
-import { buildJourney, currentStep, loadJourney, markPassed, markLater, chooseBuiltin, resetJourney, type Step } from '../core/journey';
-import { pathScreen } from './path';
+import { buildPianoPath, buildPiecePath, currentStep, loadJourney, markPassed, markLater, chooseBuiltin, resetJourney, type Step } from '../core/journey';
+import { pathScreen, type Tab } from './path';
 import { startLevel, levelInfo, levelStars } from './levels';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
@@ -158,10 +158,8 @@ export class App {
     const rp = rankProgress(this.profile);
     const nav = h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './noteo/noto-g.svg', alt: '' }), h('span', {}, 'note', h('span', { style: { color: 'var(--orange)' } }, 'o'))),
-      h('nav', {}, ...[['home', pathText().path, () => this.home()], ['rank', t('nav.profile'), () => this.rankScreen()]].map(([id, label, fn]) => {
-        const on = (active === 'rank' || active === 'settings') === (id === 'rank');
-        return h('button', { class: 'tab icon' + (on ? ' on' : ''), title: label as string, 'aria-label': label as string, 'aria-current': on ? 'page' : 'false', onclick: fn as () => void }, navIcon(id as string));
-      })),
+      h('nav', {}, ...this.navTabs(active).map(({ icon, label, on, open }) =>
+        h('button', { class: 'tab icon' + (on ? ' on' : ''), title: label, 'aria-label': label, 'aria-current': on ? 'page' : 'false', onclick: open }, navIcon(icon)))),
       h('button', { class: 'lg-cycle', title: { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], 'aria-label': { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], onclick: () => { const order: Lang[] = ['en', 'fr', 'es']; const next = order[(order.indexOf(getLang() as Lang) + 1) % order.length]; this.profile = { ...this.profile, lang: next }; setLang(next); this.save(); this.view?.(); } }, getLang().toUpperCase()),
       h('button', { class: 'modebtn' + (this.settings.mode === 'kid' ? ' kid' : ''), title: t('set.mode'), onclick: () => { this.settings.mode = this.settings.mode === 'kid' ? 'adult' : 'kid'; if (this.settings.mode === 'kid') this.settings.showNames = true; this.save(); this.applyMode(); this.view?.(); } }, t('set.mode.' + this.settings.mode)),
       h('div', { class: 'chip rank', title: `${this.profile.xp} XP` }, `${t('rank.' + rp.rank.id)} ${['I', 'II', 'III'][rp.tier - 1]}`),
@@ -177,6 +175,20 @@ export class App {
   /** Guided path: the home screen. */
   pendingPassage: [number, number] | null = null;
   private pathStep: string | null = null;
+  private pathTab: 'piano' | 'piece' = 'piano';
+
+  /** The four sections, shared by the top bar and the path's side menu. */
+  private navTabs(active: string): Tab[] {
+    const L = pathText();
+    const at = active === 'videos' ? 'videos' : active === 'rank' || active === 'settings' ? 'rank' : active === 'piece' || active === 'library' ? 'library' : 'levels';
+    return ([
+      ['levels', L.piano, () => { this.pathTab = 'piano'; this.home(); }],
+      ['library', L.piece, () => { this.pathTab = 'piece'; this.home(); }],
+      ['videos', t('nav.videos'), () => this.videos()],
+      ['rank', L.profile, () => this.rankScreen()],
+    ] as const).map(([icon, label, open]) => ({ icon, label, on: icon === at, open }));
+  }
+
   learn() {
     this.view = () => this.learn();
     if (this.sessionStart && Date.now() - this.sessionStart >= 300000) {
@@ -186,16 +198,14 @@ export class App {
     const state = loadJourney();
     const stars = levelStars();
     const builtin = LIBRARY.find((p) => p.id === state.builtin);
-    const steps = buildJourney({
-      lessons: levelInfo().map((_, i) => (stars[i] ?? 0) > 0),
-      pieces: builtin ? [...this.imports, builtin] : this.imports,
-      mastered: (id) => !!this.profile.mastered[id],
-      warmups: this.profile.warmups,
-      state,
-    });
-    this.shell('levels', pathScreen({
+    const pieces = builtin ? [...this.imports, builtin] : this.imports;
+    const steps = this.pathTab === 'piece'
+      ? buildPiecePath({ pieces, mastered: (id) => !!this.profile.mastered[id], state })
+      : buildPianoPath({ lessons: levelInfo().map((_, i) => (stars[i] ?? 0) > 0), warmups: this.profile.warmups, hasPiece: pieces.length > 0, state });
+    const section = this.pathTab === 'piece' ? 'piece' : 'levels';
+    this.shell(section, pathScreen({
       today: today(), streak: this.profile.streak, goal: 30, steps, current: currentStep(steps, state),
-      onStep: (s) => this.openStep(s), onPath: () => this.learn(), onProfile: () => this.rankScreen(),
+      onStep: (s) => this.openStep(s), nav: this.navTabs(section),
     }));
   }
 
@@ -214,7 +224,7 @@ export class App {
     this.lastStepAt = now;
     if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
     else if (s.kind === 'keys') this.keysStep(s.id, s.count);
-    else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); });
+    else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); }, 'levels');
     else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
     else if (s.kind === 'import') this.importStep(s.id);
     else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
@@ -270,7 +280,7 @@ export class App {
     this.view = () => this.importStep(id);
     const L = pathText();
     const desktop = !!(window as unknown as { noteoDesktop?: { omr?: unknown } }).noteoDesktop?.omr;
-    this.shell('levels', h('div', { class: 'page narrow' },
+    this.shell('piece', h('div', { class: 'page narrow' },
       h('h2', {}, L.impTitle), h('p', {}, L.impText), desktop ? null : h('p', { class: 'dim' }, L.web),
       h('div', { class: 'row' },
         h('button', { class: 'primary big', onclick: () => importSheet((n, b) => void this.onFile(n, b)) }, L.mine),
@@ -457,6 +467,7 @@ export class App {
     this.imports = [piece, ...this.imports];
     saveImports(this.imports);
     if (src) void saveSource(piece.id, src);
+    this.pathTab = 'piece';
     this.learn();
     this.toast(`✓ ${piece.title}`, 'good');
     return piece;
@@ -537,8 +548,8 @@ export class App {
   }
 
   // ---------------------------------------------------------------- warm-up
-  warmup(p: Piece, done: () => void = () => this.practice(p)) {
-    this.view = () => this.warmup(p, done);
+  warmup(p: Piece, done: () => void = () => this.practice(p), section = 'library') {
+    this.view = () => this.warmup(p, done, section);
     const scale = scaleNotes(p.keyFifths, p.mode);
     const sname = scaleName(p.keyFifths, p.mode);
     const w = new ScaleWarmup(scale, 3);
@@ -548,7 +559,7 @@ export class App {
     const holder = h('div', {});
     const body = h('div', { class: 'page narrow' }, h('h2', {}, t('warm.title', { scale: sname })), msg, att, dots, holder,
       h('button', { class: 'ghost', onclick: () => { stopSpeaking(); done(); } }, t('warm.skip')));
-    this.shell('library', body);
+    this.shell(section, body);
     const piano = new PianoView(holder, 21, 108, (m) => this.inputs.emit(m), 88, (m) => this.inputs.release(m));
     piano.setHandsEnabled(this.settings.showHands);
     const wfing = assignFingering(scale.map((m, i) => ({ id: i, midi: m, start: i })), 'R');

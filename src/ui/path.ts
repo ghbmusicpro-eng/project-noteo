@@ -7,13 +7,14 @@ import { getLang } from '../i18n/strings';
 import { dailyXp } from './home';
 import { levelInfo, levelStars } from './levels';
 import { gameTitle } from './games';
+import { navIcon } from './nav-icons';
 import { noteName } from '../core/analysis';
 import type { Step } from '../core/journey';
 
 const S = {
-  en: { cont: 'Continue', start: 'Start', path: 'Path', profile: 'Profile', first: 'First steps', piece: 'Your piece', review: 'Review · {x}', warm: 'Play the scale', game: 'Game · {x}', imp: 'Bring your piece', bars: 'bars {x}', whole: 'The whole piece', goal: 'Daily goal', streak: '{n} days' },
-  fr: { cont: 'Continuer', start: 'Commencer', path: 'Chemin', profile: 'Profil', first: 'Premiers pas', piece: 'Ton morceau', review: 'Révision · {x}', warm: 'Joue la gamme', game: 'Jeu · {x}', imp: 'Apporte ton morceau', bars: 'mesures {x}', whole: 'Le morceau en entier', goal: 'Objectif du jour', streak: '{n} jours' },
-  es: { cont: 'Continuar', start: 'Empezar', path: 'Camino', profile: 'Perfil', first: 'Primeros pasos', piece: 'Tu pieza', review: 'Repaso · {x}', warm: 'Toca la escala', game: 'Juego · {x}', imp: 'Trae tu pieza', bars: 'compases {x}', whole: 'La pieza entera', goal: 'Objetivo del día', streak: '{n} días' },
+  en: { cont: 'Continue', start: 'Start', first: 'First steps on the piano', lessons: 'Lessons and games', learn: 'Learn a piece', piece: 'Your piece', review: 'Review · {x}', warm: 'Play the scale', game: 'Game · {x}', imp: 'Bring your piece', bars: 'bars {x}', whole: 'The whole piece', goal: 'Daily goal', streak: '{n} days' },
+  fr: { cont: 'Continuer', start: 'Commencer', first: 'Premiers pas au piano', lessons: 'Leçons et jeux', learn: 'Apprendre un morceau', piece: 'Ton morceau', review: 'Révision · {x}', warm: 'Joue la gamme', game: 'Jeu · {x}', imp: 'Apporte ton morceau', bars: 'mesures {x}', whole: 'Le morceau en entier', goal: 'Objectif du jour', streak: '{n} jours' },
+  es: { cont: 'Continuar', start: 'Empezar', first: 'Primeros pasos en el piano', lessons: 'Lecciones y juegos', learn: 'Aprender una pieza', piece: 'Tu pieza', review: 'Repaso · {x}', warm: 'Toca la escala', game: 'Juego · {x}', imp: 'Trae tu pieza', bars: 'compases {x}', whole: 'La pieza entera', goal: 'Objetivo del día', streak: '{n} días' },
 };
 const tr = () => S[(getLang() as keyof typeof S) in S ? (getLang() as keyof typeof S) : 'en'];
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
@@ -28,10 +29,12 @@ function stepLabel(s: Step): string {
   return { warm: L.warm, import: L.imp, whole: L.whole }[s.kind];
 }
 
+export interface Tab { icon: string; label: string; on: boolean; open: () => void }
+
 export interface PathCtx {
   today: string; streak: number; goal: number;
   steps: Step[]; current: Step | undefined;
-  onStep: (s: Step) => void; onPath: () => void; onProfile: () => void;
+  onStep: (s: Step) => void; nav: Tab[];
 }
 
 export function pathScreen(c: PathCtx): HTMLElement {
@@ -45,9 +48,12 @@ export function pathScreen(c: PathCtx): HTMLElement {
     if (state === 'current') { wrap.prepend(h('div', { class: 'pt-start', style: shift }, L.start)); wrap.append(img('mascot-wave', 'pt-noto')); }
     return wrap;
   };
-  const path = h('div', { class: 'pt-path' }, h('div', { class: 'pt-unit' }, h('b', {}, L.first)));
+  const unit = (title: string) => h('div', { class: 'pt-unit' }, h('b', {}, title));
+  const piano = c.steps.some((s) => s.kind === 'keys');
+  const path = h('div', { class: 'pt-path' }, unit(piano ? L.first : L.learn));
   let pieceId = '';
   c.steps.forEach((s, k) => {
+    if (s.id === 'warm:0') path.append(unit(L.lessons));
     if ((s.kind === 'passage' || s.kind === 'whole') && s.piece.id !== pieceId) {
       pieceId = s.piece.id;
       path.append(h('div', { class: 'pt-unit piece' }, h('small', {}, L.piece), h('b', {}, s.piece.title)));
@@ -61,11 +67,11 @@ export function pathScreen(c: PathCtx): HTMLElement {
     ? h('button', { class: 'nt-btn orange big', onclick: () => c.onStep(next) }, h('span', {}, L.cont),
         h('small', {}, (next.kind === 'passage' || next.kind === 'whole' ? next.piece.title + ' · ' : '') + stepLabel(next) + ' ›'))
     : null;
-  const navBtn = (icon: string, label: string, on: boolean, fn: () => void) =>
-    h('button', { class: 'pt-navbtn' + (on ? ' on' : ''), onclick: fn, 'aria-current': on ? 'page' : undefined }, img(icon), h('span', {}, label));
+  const navBtn = (t: Tab) =>
+    h('button', { class: 'pt-navbtn' + (t.on ? ' on' : ''), onclick: t.open, 'aria-label': t.label, 'aria-current': t.on ? 'page' : undefined }, navIcon(t.icon), h('span', {}, t.label));
   const xp = dailyXp()[c.today] ?? 0;
   return h('div', { class: 'pt' },
-    h('nav', { class: 'pt-side', 'aria-label': 'Noteo' }, navBtn('i-learn', L.path, true, c.onPath), navBtn('i-user', L.profile, false, c.onProfile)),
+    h('nav', { class: 'pt-side', 'aria-label': 'Noteo' }, ...c.nav.map(navBtn)),
     h('main', { class: 'pt-main' }, cont, path),
     h('aside', { class: 'pt-right' },
       h('div', { class: 'pt-pills' }, h('span', { class: 'nt-pill sun' }, img('flame-g'), fill(L.streak, { n: c.streak }))),

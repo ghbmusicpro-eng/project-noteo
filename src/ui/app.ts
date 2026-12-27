@@ -19,6 +19,12 @@ import { videosScreen } from './videos';
 import { toggleCard } from './toggle-card';
 
 const ONOFF = { en: { on: 'On', off: 'Off' }, fr: { on: 'Activé', off: 'Désactivé' }, es: { on: 'Activado', off: 'Desactivado' } };
+const PATH_TXT = {
+  en: { path: 'Path', later: 'Come back to it later', slow: 'Slow down', next: 'Continue', impTitle: 'Bring your piece', impText: 'Noteo will teach it to you in small passages.', web: 'On the web, a PDF does not become a piece to learn. Choose a MusicXML or MIDI file.', mine: 'Choose my file', builtin: 'Use a provided piece', skip: 'Later', settings: 'Settings', pieces: 'My pieces' },
+  fr: { path: 'Chemin', later: 'Y revenir plus tard', slow: 'Ralentir', next: 'Continuer', impTitle: 'Apporte ton morceau', impText: 'Noteo te l’apprend par petits passages.', web: 'Sur le web, un PDF ne devient pas un morceau à apprendre. Choisis un fichier MusicXML ou MIDI.', mine: 'Choisir mon fichier', builtin: 'Prendre un morceau fourni', skip: 'Plus tard', settings: 'Réglages', pieces: 'Mes morceaux' },
+  es: { path: 'Camino', later: 'Volver más tarde', slow: 'Más despacio', next: 'Continuar', impTitle: 'Trae tu pieza', impText: 'Noteo te la enseña en pasajes cortos.', web: 'En la web, un PDF no se convierte en una pieza para aprender. Elige un archivo MusicXML o MIDI.', mine: 'Elegir mi archivo', builtin: 'Usar una pieza incluida', skip: 'Más tarde', settings: 'Ajustes', pieces: 'Mis piezas' },
+};
+const pathText = () => PATH_TXT[getLang() as 'en' | 'fr' | 'es'] ?? PATH_TXT.en;
 import { ScaleWarmup } from '../core/warmup';
 import { PianoView, type HandPress } from './keyboard';
 import { assignFingering, pieceFingering } from '../core/fingering';
@@ -27,9 +33,11 @@ import { EngravedScore } from './engraved';
 import { tempoFader } from './tempo-fader';
 import { levelsScreen } from './levels';
 import { gamesScreen } from './games';
-import { homeScreen, addDailyXp } from './home';
+import { addDailyXp, importSheet } from './home';
+import { chordRunner } from './chordrun';
+import { buildJourney, currentStep, loadJourney, markPassed, markLater, chooseBuiltin, resetJourney, type Step } from '../core/journey';
 import { pathScreen } from './path';
-import { startLevel } from './levels';
+import { startLevel, levelInfo, levelStars } from './levels';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
 import { makeWarp } from '../core/tempo';
@@ -150,8 +158,10 @@ export class App {
     const rp = rankProgress(this.profile);
     const nav = h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './noteo/noto-g.svg', alt: '' }), h('span', {}, 'note', h('span', { style: { color: 'var(--orange)' } }, 'o'))),
-      h('nav', {}, ...[['home', 'nav.home', () => this.home()], ['library', 'nav.library', () => this.library()], ['levels', 'nav.levels', () => this.learn()], ['games', 'nav.games', () => this.games()], ['videos', 'nav.videos', () => this.videos()], ['rank', 'nav.profile', () => this.rankScreen()], ['settings', 'nav.settings', () => this.settingsScreen()]].map(([id, k, fn]) =>
-        h('button', { class: 'tab icon' + (active === id ? ' on' : ''), title: t(k as string), 'aria-label': t(k as string), 'aria-current': active === id ? 'page' : 'false', onclick: fn as () => void }, navIcon(id as string)))),
+      h('nav', {}, ...[['home', pathText().path, () => this.home()], ['rank', t('nav.profile'), () => this.rankScreen()]].map(([id, label, fn]) => {
+        const on = (active === 'rank' || active === 'settings') === (id === 'rank');
+        return h('button', { class: 'tab icon' + (on ? ' on' : ''), title: label as string, 'aria-label': label as string, 'aria-current': on ? 'page' : 'false', onclick: fn as () => void }, navIcon(id as string));
+      })),
       h('button', { class: 'lg-cycle', title: { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], 'aria-label': { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], onclick: () => { const order: Lang[] = ['en', 'fr', 'es']; const next = order[(order.indexOf(getLang() as Lang) + 1) % order.length]; this.profile = { ...this.profile, lang: next }; setLang(next); this.save(); this.view?.(); } }, getLang().toUpperCase()),
       h('button', { class: 'modebtn' + (this.settings.mode === 'kid' ? ' kid' : ''), title: t('set.mode'), onclick: () => { this.settings.mode = this.settings.mode === 'kid' ? 'adult' : 'kid'; if (this.settings.mode === 'kid') this.settings.showNames = true; this.save(); this.applyMode(); this.view?.(); } }, t('set.mode.' + this.settings.mode)),
       h('div', { class: 'chip rank', title: `${this.profile.xp} XP` }, `${t('rank.' + rp.rank.id)} ${['I', 'II', 'III'][rp.tier - 1]}`),
@@ -164,19 +174,65 @@ export class App {
   private view: (() => void) | null = null;
   private rankName = (r: RankDef) => t('rank.' + r.id);
 
-  /** Learning path: units of lessons + imported pieces as passage lessons. */
+  /** Guided path: the home screen. */
   pendingPassage: [number, number] | null = null;
+  private pathStep: string | null = null;
   learn() {
     this.view = () => this.learn();
-    const rp = rankProgress(this.profile);
+    const state = loadJourney();
+    const stars = levelStars();
+    const builtin = LIBRARY.find((p) => p.id === state.builtin);
+    const steps = buildJourney({
+      lessons: levelInfo().map((_, i) => (stars[i] ?? 0) > 0),
+      pieces: builtin ? [...this.imports, builtin] : this.imports,
+      mastered: (id) => !!this.profile.mastered[id],
+      warmups: this.profile.warmups,
+      state,
+    });
     this.shell('levels', pathScreen({
-      today: today(), streak: this.profile.streak, xp: this.profile.xp,
-      rankLabel: `${t('rank.' + rp.rank.id)} ${['I', 'II', 'III'][rp.tier - 1]}`, rankPct: rp.fraction,
-      pieces: this.imports, mastered: (id) => !!this.profile.mastered[id],
-      onLevel: (i) => { this.shell('levels', startLevel(i, (x) => this.award(x), () => this.learn())); },
-      onPassage: (p, ps) => { this.pendingPassage = [ps.firstMeasure, ps.lastMeasure]; this.practice(p); },
-      nav: [() => this.learn(), () => this.games(), () => this.library(), () => { const p = this.imports[0] ?? LIBRARY[0]; this.warmup(p); }, () => this.rankScreen(), () => this.settingsScreen()],
+      today: today(), streak: this.profile.streak, goal: 30, steps, current: currentStep(steps, state),
+      onStep: (s) => this.openStep(s), onPath: () => this.learn(), onProfile: () => this.rankScreen(),
     }));
+  }
+
+  private starter(): Piece {
+    return [...LIBRARY].sort((a, b) => difficulty(a) - difficulty(b))[0];
+  }
+
+  private openStep(s: Step) {
+    this.pathStep = null;
+    this.pendingPassage = null;
+    if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
+    else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); });
+    else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
+    else if (s.kind === 'import') this.importStep(s.id);
+    else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
+  }
+
+  private openPiece(id: string, p: Piece, range: [number, number] | null) {
+    this.pathStep = id;
+    this.pendingPassage = range;
+    this.practice(p);
+    this.root.querySelector('main')?.prepend(h('button', { class: 'ghost', onclick: () => { markLater(id); this.learn(); } }, pathText().later));
+  }
+
+  private importStep(id: string) {
+    this.view = () => this.importStep(id);
+    const L = pathText();
+    const desktop = !!(window as unknown as { noteoDesktop?: { omr?: unknown } }).noteoDesktop?.omr;
+    this.shell('levels', h('div', { class: 'page narrow' },
+      h('h2', {}, L.impTitle), h('p', {}, L.impText), desktop ? null : h('p', { class: 'dim' }, L.web),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary big', onclick: () => importSheet((n, b) => void this.onFile(n, b)) }, L.mine),
+        loadJourney().builtin ? null : h('button', { class: 'ghost', onclick: () => { chooseBuiltin(this.starter().id); this.learn(); } }, L.builtin),
+        h('button', { class: 'ghost', onclick: () => { markLater(id); this.learn(); } }, L.skip))));
+  }
+
+  private async onFile(name: string, bytes: Uint8Array) {
+    try {
+      if (/\.pdf$/i.test(name)) await this.importPdf(name, bytes);
+      else this.importFile(name, bytes);
+    } catch (e) { this.toast(t('lib.error', { msg: (e as Error).message }), 'bad', 6000); }
   }
 
   /** Levels prototype: 4 mini-game levels on a small tiered map. */
@@ -238,30 +294,8 @@ export class App {
 
   // ---------------------------------------------------------------- home
   home() {
-    this.view = () => this.home();
     this.profile = touchStreak(this.profile, today()); this.save();
-    const rp = rankProgress(this.profile);
-    const assist = assistFor(rp.rank.id);
-    const all = [...LIBRARY, ...this.imports].map((p) => ({ p, d: difficulty(p) }));
-    const target = rp.rank.index * 1.3 + 1.2;
-    const sugg = [...all].sort((a, b) => Math.abs(a.d - target) - Math.abs(b.d - target)).slice(0, 3);
-    const nextTxt = rp.next
-      ? (rp.blockedByGate ? t('home.gate', { rank: this.rankName(rp.next), need: this.gateText(rp.next) }) : t('home.next', { xp: rp.xpToNext, rank: this.rankName(rp.next) }))
-      : '★';
-    // entry menu (redesign): continue, import, games / pieces / warm-up, goal, streak, resume
-    const last = this.imports[0] ?? sugg[0]?.p;
-    const fresh = this.profile.xp === 0 && !this.imports.length;
-    const body = homeScreen({
-      name: this.profile.name, streak: this.profile.streak, today: today(), goal: 30,
-      continueLabel: fresh || !sugg[0] ? null : sugg[0].p.title,
-      resume: last ? { title: last.title, detail: `${last.measures.length} ${t('lbl.bars').toLowerCase()}`, pct: this.profile.mastered[last.id] ? 1 : 0 } : null,
-      onContinue: () => this.learn(), onGames: () => this.games(), onPieces: () => this.library(),
-      onWarmup: () => { if (sugg[0]) this.warmup(sugg[0].p); }, onResume: () => { if (last) this.intro(last); },
-      onFile: async (n, b) => { try { if (/.pdf$/i.test(n)) await this.importPdf(n, b); else this.importFile(n, b); } catch (e) { this.toast(t('lib.error', { msg: (e as Error).message }), 'bad', 6000); } },
-    });
-    void nextTxt;
-    void assist;
-    this.shell('home', body);
+    this.learn();
   }
 
   private gateText(r: RankDef): string {
@@ -287,16 +321,9 @@ export class App {
   // ---------------------------------------------------------------- library
   library() {
     this.view = () => this.library();
-    const err = h('p', { class: 'err' });
-    const file = h('input', { type: 'file', accept: '.mid,.midi,.xml,.musicxml,.mxl,.pdf', style: { display: 'none' }, onchange: async (e: Event) => {
-      const f = (e.target as HTMLInputElement).files?.[0];
-      if (!f) return;
-      err.textContent = '';
-      try { const bytes = new Uint8Array(await f.arrayBuffer()); if (/\.pdf$/i.test(f.name)) await this.importPdf(f.name, bytes); else this.importFile(f.name, bytes); } catch (ex) { err.textContent = t('lib.error', { msg: (ex as Error).message }); }
-    } });
     const body = h('div', { class: 'page' },
-      h('div', { class: 'row between' }, h('h2', {}, t('lib.title')), h('button', { class: 'primary', onclick: () => file.click() }, '＋ ' + t('lib.import'))),
-      file, h('p', { class: 'dim' }, t('lib.import.hint')), err,
+      h('div', { class: 'row between' }, h('h2', {}, t('lib.title')), h('button', { class: 'primary', onclick: () => importSheet((n, b) => void this.onFile(n, b)) }, '＋ ' + t('lib.import'))),
+      h('p', { class: 'dim' }, t('lib.import.hint')),
       h('h3', {}, t('lib.mine')),
       this.imports.length ? h('div', { class: 'cards' }, ...this.imports.map((p) => h('div', {},
         this.pieceCard(p),
@@ -380,7 +407,7 @@ export class App {
     this.imports = [piece, ...this.imports];
     saveImports(this.imports);
     if (src) void saveSource(piece.id, src);
-    this.library();
+    this.learn();
     this.toast(`✓ ${piece.title}`, 'good');
     return piece;
   }
@@ -460,8 +487,8 @@ export class App {
   }
 
   // ---------------------------------------------------------------- warm-up
-  warmup(p: Piece) {
-    this.view = () => this.warmup(p);
+  warmup(p: Piece, done: () => void = () => this.practice(p)) {
+    this.view = () => this.warmup(p, done);
     const scale = scaleNotes(p.keyFifths, p.mode);
     const sname = scaleName(p.keyFifths, p.mode);
     const w = new ScaleWarmup(scale, 3);
@@ -470,7 +497,7 @@ export class App {
     const dots = h('div', { class: 'dots' }, ...scale.map(() => h('i', {})));
     const holder = h('div', {});
     const body = h('div', { class: 'page narrow' }, h('h2', {}, t('warm.title', { scale: sname })), msg, att, dots, holder,
-      h('button', { class: 'ghost', onclick: () => { stopSpeaking(); this.practice(p); } }, t('warm.skip')));
+      h('button', { class: 'ghost', onclick: () => { stopSpeaking(); done(); } }, t('warm.skip')));
     this.shell('library', body);
     const piano = new PianoView(holder, 21, 108, (m) => this.inputs.emit(m), 88, (m) => this.inputs.release(m));
     piano.setHandsEnabled(this.settings.showHands);
@@ -505,7 +532,7 @@ export class App {
         piano.flash(m, 'ok'); setDots(scale.length); msg.textContent = t('warm.done'); void sayClips(['warm_done'], t('warm.done'));
         this.profile = { ...this.profile, warmups: this.profile.warmups + 1 };
         this.award(xpForWarmup(w.failedAttempts.length === 0));
-        setTimeout(() => this.practice(p), 1400);
+        setTimeout(done, 1400);
       } else if (ev.type === 'attemptFailed') {
         piano.flash(m, 'bad');
         const text = t('warm.wrong', { exp: names(ev.expected!), got: names(ev.played!), first });
@@ -518,7 +545,9 @@ export class App {
 
   // ---------------------------------------------------------------- practice
   practice(p: Piece) {
-    this.view = () => this.practice(p);
+    const pathId = this.pathStep, pathRange = this.pendingPassage;
+    this.pathStep = null;
+    this.view = pathId ? () => this.openPiece(pathId, p, pathRange) : () => this.practice(p);
     const rank = computeRank(this.profile);
     const assist = assistFor(rank.id);
     const ps = new PracticeSession(p, assist);
@@ -678,7 +707,10 @@ export class App {
           pedal: this.settings.input === 'mic' ? null : judgePedal(piece, pedalEvents, { bpm: ps.bpm, t0, regionStartBeat: reg0.startBeat, regionEndBeat: reg0.endBeat }),
         };
       }
+      const played = ps.region, bothHands = ps.hand === 'both';
       const out = ps.submit(report);
+      // a passage counts once it is played through with both hands
+      if (pathId && pathRange && bothHands && (out.pieceDone || (report.passed && played.firstMeasure <= pathRange[0] && played.lastMeasure >= pathRange[1]))) markPassed(pathId);
       const reg = ps.region;
       const tempoPct = ps.bpm / Math.max(1, ps.targetBpm);
       const bars = (reg.endBeat - reg.startBeat) / piece.measures[0].length;
@@ -717,13 +749,21 @@ export class App {
         }
         void sayClips(ids, `${head} ${loopMsg}${out.focusStarted ? ' ' + t('fb.focus', { a: piece.measures[out.focusStarted.firstMeasure].number, b: piece.measures[out.focusStarted.lastMeasure].number }) : ''}`);
       }
-      if (out.pieceDone) {
+      if (out.pieceDone && !pathRange) {
         const acc = ps.averageScore;
         const mp = masterPiece(this.profile, piece.id, { title: piece.title, difficulty: d, date: today(), accuracy: acc });
         this.profile = mp.profile;
         this.award(mp.xp);
         fb.append(h('p', { class: 'good big' }, '★ ' + t('prac.finished') + ' ' + t('res.xp', { n: mp.xp })));
         void sayClips(['prac_finished'], t('prac.finished'));
+      }
+      if (pathId) {
+        const stepDone = pathRange ? loadJourney().passed.includes(pathId) : out.pieceDone;
+        if (stepDone) fb.append(h('button', { class: 'primary big', onclick: () => this.learn() }, pathText().next));
+        else if (!report.passed) fb.append(
+          h('button', { class: 'pill', onclick: () => { ps.setBpm(Math.round(ps.bpm * 0.75)); results = undefined; refresh(); } }, pathText().slow),
+          h('button', { class: 'pill', onclick: () => { ps.hand = 1; results = undefined; refresh(); } }, { en: 'Right hand only', fr: 'Main droite seule', es: 'Solo mano derecha' }[getLang() as 'en' | 'fr' | 'es']));
+        else if (ps.hand !== 'both') fb.append(h('button', { class: 'pill', onclick: () => { ps.hand = 'both'; results = undefined; refresh(); } }, { en: 'Both hands', fr: 'Les deux mains', es: 'Las dos manos' }[getLang() as 'en' | 'fr' | 'es']));
       }
       refresh();
     };
@@ -983,6 +1023,9 @@ export class App {
     this.view = () => this.rankScreen();
     const rp = rankProgress(this.profile);
     const body = h('div', { class: 'page narrow' },
+      h('div', { class: 'row' },
+        h('button', { class: 'pill', onclick: () => void this.settingsScreen() }, pathText().settings),
+        h('button', { class: 'pill', onclick: () => this.library() }, pathText().pieces)),
       h('div', { class: 'card rankhero' }, h('div', { class: 'rankname big' }, `${this.rankName(rp.rank)} ${['I', 'II', 'III'][rp.tier - 1]}`),
         h('div', { class: 'bar' }, h('i', { style: { width: Math.round(rp.fraction * 100) + '%' } })), h('small', {}, `${this.profile.xp} XP`), h('p', { class: 'dim' }, t('rank.how'))),
       h('div', { class: 'ladder' }, ...RANKS.map((r) => {
@@ -1036,7 +1079,7 @@ export class App {
       test,
       h('h3', {}, t('set.licences')),
       h('details', { class: 'credits' }, h('summary', {}, t('set.licnote')), h('ul', {}, ...insts.map((i) => h('li', {}, i.credit, ' — ', h('a', { href: i.url, target: '_blank', rel: 'noreferrer' }, 'source'))))),
-      h('button', { class: 'danger', onclick: () => { if (confirm(t('set.confirm'))) { this.profile = newProfile(); this.settings = { ...this.settings, onboarded: false }; this.imports = []; saveImports([]); this.save(); this.onboarding(); } } }, t('set.reset')));
+      h('button', { class: 'danger', onclick: () => { if (confirm(t('set.confirm'))) { this.profile = newProfile(); this.settings = { ...this.settings, onboarded: false }; this.imports = []; saveImports([]); resetJourney(); this.save(); this.onboarding(); } } }, t('set.reset')));
     this.shell('settings', body);
     const off = this.inputs.on((m) => { test.textContent = `♪ ${noteName(m % 12, 0)}${Math.floor(m / 12) - 1}`; });
     this.cleanup.push(off);

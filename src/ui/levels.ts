@@ -124,19 +124,28 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
       coach?.say(hintSaid(getLang()));
     } }, hintLabel(getLang(), hintsLeft)) as HTMLButtonElement;
     if (hintsLeft <= 0) hint.disabled = true;
-    for (const o of q.options) opts.append(h('button', { class: 'lv-opt', onclick: (e: Event) => {
-      if (opts.classList.contains('answered')) return;
+    if (q.options.length === 0) {
       opts.classList.add('answered');
-      const ok = o === q.answer;
-      coach?.react(ok);
-      coach?.say(ok ? cheer(getLang()) : sulk(getLang(), RHYTHM_LEVELS.includes(li)), ok);
-      hint.disabled = true;
-      (e.currentTarget as HTMLElement).classList.add(ok ? 'ok' : 'bad');
-      opts.querySelectorAll('button').forEach((b) => { if (b.textContent === q.answer) b.classList.add('ok'); });
-      if (ok) { sfx('right'); right++; combo++; best = Math.max(best, combo); const g = combo >= 3 ? 10 : 5; xp += g; fb.className = 'lv-fb good'; fb.replaceChildren(h('b', {}, combo >= 3 ? fill(L.streak, { n: combo }) : L.bravo), h('span', { class: 'lv-xp' }, `+${g} XP`)); }
-      else { sfx('wrong'); combo = 0; card.classList.add('shake'); fb.className = 'lv-fb bad'; fb.replaceChildren(h('b', {}, L.almost), h('span', {}, q.why)); }
+      fb.className = 'lv-fb good';
+      fb.replaceChildren(h('b', {}, L.bravo), h('span', { class: 'lv-xp' }, '+5 XP'));
       fb.append(h('button', { class: 'primary', onclick: () => { i++; render(); } }, i === qs.length - 1 ? L.result : L.cont));
-    } }, o));
+      setTimeout(() => { if (!opts.classList.contains('answered')) return; }, 100);
+      setTimeout(() => { i++; render(); }, 4000);
+    } else {
+      for (const o of q.options) opts.append(h('button', { class: 'lv-opt', onclick: (e: Event) => {
+        if (opts.classList.contains('answered')) return;
+        opts.classList.add('answered');
+        const ok = o === q.answer;
+        coach?.react(ok);
+        coach?.say(ok ? cheer(getLang()) : sulk(getLang(), RHYTHM_LEVELS.includes(li)), ok);
+        hint.disabled = true;
+        (e.currentTarget as HTMLElement).classList.add(ok ? 'ok' : 'bad');
+        opts.querySelectorAll('button').forEach((b) => { if (b.textContent === q.answer) b.classList.add('ok'); });
+        if (ok) { sfx('right'); right++; combo++; best = Math.max(best, combo); const g = combo >= 3 ? 10 : 5; xp += g; fb.className = 'lv-fb good'; fb.replaceChildren(h('b', {}, combo >= 3 ? fill(L.streak, { n: combo }) : L.bravo), h('span', { class: 'lv-xp' }, `+${g} XP`)); }
+        else { sfx('wrong'); combo = 0; card.classList.add('shake'); fb.className = 'lv-fb bad'; fb.replaceChildren(h('b', {}, L.almost), h('span', {}, q.why)); }
+        fb.append(h('button', { class: 'primary', onclick: () => { i++; render(); } }, i === qs.length - 1 ? L.result : L.cont));
+      } }, o));
+    }
     root.replaceChildren(h('div', { class: 'lv-head' }, h('button', { onclick: () => { stopAll(); rerender(); }, 'aria-label': L.quit }, '✕'), bar, h('span', { class: 'chip' }, `🔥 ×${combo}`), h('span', { class: 'chip' }, `+${xp} XP`)),
       h('p', { class: 'dim' }, `${L.lv[li]} · ${fill(L.question, { i: i + 1, n: qs.length })}`), card, hint, opts, fb);
     if (q.play) listen(q, counter);

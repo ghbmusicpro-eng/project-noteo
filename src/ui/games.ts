@@ -9,6 +9,7 @@ import { playNote, audio } from '../io/audio';
 import { sfx } from './sfx';
 import { chordRunner } from './chordrun';
 import { noteCrossing } from './crossing';
+import { pianoTiles } from './pianotiles';
 import { coachScene, miniNoto, type CoachKind } from './coach-scenes';
 import { cheer, sulk } from './coach-lines';
 import { confetti } from './confetti';
@@ -39,7 +40,7 @@ const levelChip = (lv: number) => h('span', { class: 'chip' }, `${tierText().lev
 
 export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerender: () => void, start?: number): HTMLElement {
   const L = tr();
-  const make = (i: number) => [noteCrossing, bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](award, rerender);
+  const make = (i: number) => [noteCrossing, pianoTiles, bubbles, scales, memory, () => chordRunner(inputs, award, rerender)][i](inputs, award, () => page.replaceWith(gamesScreen(inputs, award, rerender)));
   if (start !== undefined) return make(start);
   const open = (i: number) => page.replaceWith(make(i));
   const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),

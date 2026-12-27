@@ -38,6 +38,7 @@ import { chordRunner } from './chordrun';
 import { buildPianoPath, buildPiecePath, currentStep, loadJourney, markPassed, markLater, chooseBuiltin, resetJourney, type Step } from '../core/journey';
 import { pathScreen, type Tab } from './path';
 import { TIERS, tierText, exerciseTitle, tierOf, getTier, setTier, resetDifficulty, reportResult } from './tiers';
+import { exerciseToPiece } from '../core/exercises';
 import type { Exercise } from '../core/exercises';
 import { startLevel, levelInfo, levelStars } from './levels';
 import { PracticeSession } from './session';
@@ -244,9 +245,6 @@ export class App {
     const piece = exerciseToPiece(exr);
     const fallView = openFalling(piece, this.inputs, fallLabels, { embedded: true, onClose: () => { markPassed(id); this.award(15); this.learn(); } });
     body.append(fallView.el);
-    else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
-    else if (s.kind === 'import') this.importStep(s.id);
-    else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
   }
 
   /** First keys: the lit key is played, with one new note per step. */

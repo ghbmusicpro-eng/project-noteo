@@ -49,6 +49,7 @@ export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerende
   const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),
     h('div', { class: 'gm-grid' }, ...L.g.map(([t, sub, tag], i) => h('button', { class: `gm-card c${i}`, onclick: () => open(i) }, icon(i), h('span', { class: 'gm-tag' }, tag), h('b', {}, t), h('span', { class: 'gm-sub' }, sub), h('span', { class: 'gm-go' }, L.play + ' →')))));
   return page;
+  return page;
 }
 
 const endScreen = (title: string, line: string, xp: number, won: boolean, again: () => void, back: () => void) => {
@@ -59,7 +60,7 @@ const endScreen = (title: string, line: string, xp: number, won: boolean, again:
   return h('div', { class: 'lv-end' }, coach.el, h('div', { class: 'lv-stars' }, won ? '★★★' : '★☆☆'), h('h2', {}, title), h('p', {}, line), h('div', { class: 'lv-xp big' }, `+${xp} XP`),
     h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: again }, tr().again), h('button', { onclick: back }, tr().back)));
 };
-const head = (back: () => void, title: string, ...right: HTMLElement[]) => { const i = tr().g.findIndex((g) => g[0] === title); return h('div', {}, h('div', { class: 'gm-head' }, h('button', { onclick: back, 'aria-label': tr().back }, '✕'), h('b', {}, title), h('span', { style: { flex: '1' } }), ...right), tr().how[i] ? h('p', { class: 'gm-explain' }, tr().how[i]) : ''); };
+const head = (back: () => void, title: string, ...right: HTMLElement[]) => { const i = tr().g.findIndex((g) => g[0] === title); return h('div', {}, h('div', { class: 'gm-head' }, h('button', { onclick: back, 'aria-label': tr().back }, '✕'), h('b', {}, title), h('span', { style: { flex: '1' } }), ...right), i >= 0 && tr().how[i] ? h('p', { class: 'gm-explain' }, tr().how[i]) : ''); };
 
 /** 1. Interval Bubbles: 60 s, hear two notes, pop the bubble with the right interval. */
 function bubbles(award: (xp: number) => void, back: () => void): HTMLElement {
@@ -162,6 +163,6 @@ function memory(award: (xp: number) => void, back: () => void): HTMLElement {
     else { sfx('wrong', 0.5); lock = true; setTimeout(() => { for (const x of [a, b]) { x.el.classList.remove('up'); x.el.textContent = ''; } lock = false; }, 800); }
     if (moves >= max && found < pairs.length) lose();
   } }, '')));
-  root.append(head(back, L.g[4][0], levelChip(lv), movesEl), grid);
+  root.append(head(back, L.g[3][0], levelChip(lv), movesEl), grid);
   return root;
 }

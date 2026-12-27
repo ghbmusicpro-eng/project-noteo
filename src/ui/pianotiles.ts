@@ -1,7 +1,6 @@
 import { h } from './dom';
 
 import { Inputs } from '../io/inputs';
-import { type CoachKind } from './coach-scenes';
 
 export function pianoTiles(
   inputs: Inputs,

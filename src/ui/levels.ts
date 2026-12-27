@@ -13,6 +13,7 @@ import { chordRunner } from './chordrun';
 import { coachScene, type CoachKind } from './coach-scenes';
 import { cheer, sulk, hintSaid, hintLabel, noHints, MAX_HINTS } from './coach-lines';
 import { confetti } from './confetti';
+import { reportResult } from './tiers';
 
 const KEY = 'noteo.levelStars.v2';
 const load = (): number[] => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
@@ -146,6 +147,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
     const bonus = pass ? 20 : 0;
     if (pass) { sfx('level-passed'); confetti(); }
     award(xp + bonus);
+    reportResult(pass);
     const next = pass && chain && li + 1 < MAKE.length;
     root.replaceChildren(h('div', { class: 'lv-end' },
       h('div', { class: 'lv-stars' }, '★'.repeat(st) + '☆'.repeat(3 - st)),

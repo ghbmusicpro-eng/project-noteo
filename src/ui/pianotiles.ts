@@ -114,7 +114,7 @@ export function pianoTiles(
 
     ctx.strokeStyle = '#1F1B2E';
     ctx.lineWidth = 1.5;
-    ctx.font = `bold ${H * 0.16 * 0.77}px serif`;
+    ctx.font = `bold ${H * 0.16 * 1.17}px serif`;
     ctx.fillStyle = '#1F1B2E';
     ctx.fillText('𝄞', 6 - 7, H * 0.72 + 17);
 

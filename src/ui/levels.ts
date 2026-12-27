@@ -112,14 +112,13 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
   const stopAll = () => { timers.forEach(clearTimeout); timers.length = 0; };
   const listen = (q: Q, counter: HTMLElement) => {
     stopAll();
-    const c = audio(), t0 = 0.15;
+    audio(); const t0 = 0.15;
     for (let b = 0; b < 4; b++) {
       click(t0 + b * SPB, b === 0);
       timers.push(window.setTimeout(() => { counter.textContent = String(b + 1); counter.classList.remove('beat'); void counter.offsetWidth; counter.classList.add('beat'); }, (t0 + b * SPB) * 1000));
     }
     timers.push(window.setTimeout(() => { counter.textContent = '♪'; }, (t0 + 4 * SPB) * 1000));
     q.play!(t0 + 4 * SPB);
-    void c;
   };
   const render = () => {
     stopAll();

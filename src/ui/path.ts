@@ -7,6 +7,7 @@ import { getLang } from '../i18n/strings';
 import { dailyXp } from './home';
 import { levelInfo, levelStars } from './levels';
 import { gameTitle } from './games';
+import { noteName } from '../core/analysis';
 import type { Step } from '../core/journey';
 
 const S = {
@@ -23,6 +24,7 @@ function stepLabel(s: Step): string {
   if (s.kind === 'lesson') return fill(L.review, { x: levelInfo()[s.lesson].title });
   if (s.kind === 'passage') return fill(L.bars, { x: s.passage.label });
   if (s.kind === 'game') return fill(L.game, { x: gameTitle(s.game) });
+  if (s.kind === 'keys') return [60, 62, 64, 65, 67].slice(0, s.count).map((m) => noteName(m % 12, 0)).join(' ');
   return { warm: L.warm, import: L.imp, whole: L.whole }[s.kind];
 }
 

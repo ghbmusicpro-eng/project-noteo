@@ -179,6 +179,10 @@ export class App {
   private pathStep: string | null = null;
   learn() {
     this.view = () => this.learn();
+    if (this.sessionStart && Date.now() - this.sessionStart >= 300000) {
+      this.sessionStart = 0;
+      this.toast({ en: '5 minutes of playing: great session. You can stop here.', fr: '5 minutes de jeu : belle séance. Tu peux t’arrêter là.', es: '5 minutos tocando: buena sesión. Puedes parar aquí.' }[getLang() as 'en' | 'fr' | 'es'], 'good', 6000);
+    }
     const state = loadJourney();
     const stars = levelStars();
     const builtin = LIBRARY.find((p) => p.id === state.builtin);
@@ -199,14 +203,60 @@ export class App {
     return [...LIBRARY].sort((a, b) => difficulty(a) - difficulty(b))[0];
   }
 
+  private sessionStart = 0;
+  private lastStepAt = 0;
+
   private openStep(s: Step) {
     this.pathStep = null;
     this.pendingPassage = null;
+    const now = Date.now();
+    if (!this.sessionStart || now - this.lastStepAt > 600000) this.sessionStart = now;
+    this.lastStepAt = now;
     if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
+    else if (s.kind === 'keys') this.keysStep(s.id, s.count);
     else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); });
     else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
     else if (s.kind === 'import') this.importStep(s.id);
     else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
+  }
+
+  /** First keys: the lit key is played, with one new note per step. */
+  private keysStep(id: string, count: number) {
+    this.view = () => this.keysStep(id, count);
+    const lang = getLang() as 'en' | 'fr' | 'es';
+    const known = [60, 62, 64, 65, 67].slice(0, count);
+    const fresh = known[count - 1];
+    const seq = [fresh, fresh, ...known, ...[...known].reverse(), fresh];
+    let i = 0;
+    const msg = h('p', { class: 'msg' });
+    const holder = h('div', {});
+    const body = h('div', { class: 'page narrow' },
+      h('button', { class: 'ghost', onclick: () => this.learn() }, '← ' + t('common.back')),
+      h('h2', {}, { en: 'New note: ', fr: 'Nouvelle note : ', es: 'Nueva nota: ' }[lang] + noteName(fresh % 12, 0)),
+      h('p', {}, { en: 'Play the lit key.', fr: 'Joue la touche allumée.', es: 'Toca la tecla iluminada.' }[lang]),
+      msg, holder);
+    this.shell('levels', body);
+    const piano = new PianoView(holder, 21, 108, (m) => this.inputs.emit(m), 25, (m) => this.inputs.release(m));
+    piano.focus(60, 72);
+    const show = () => {
+      msg.textContent = `${noteName(seq[i] % 12, 0)} · ${i + 1} / ${seq.length}`;
+      piano.clear(); piano.mark([seq[i]], 'expect');
+    };
+    const offUp = this.inputs.onOff((m) => piano.release(m));
+    const off = this.inputs.on((m) => {
+      if (i >= seq.length) return;
+      piano.press(m);
+      if (m % 12 !== seq[i] % 12) { piano.flash(m, 'bad'); return; }
+      i++;
+      if (i < seq.length) { show(); piano.flash(m, 'ok'); return; }
+      piano.clear(); piano.flash(m, 'ok');
+      markPassed(id);
+      this.award(10);
+      msg.textContent = { en: 'Well done!', fr: 'Bravo !', es: '¡Muy bien!' }[lang];
+      body.append(h('button', { class: 'primary big', onclick: () => this.learn() }, pathText().next));
+    });
+    this.cleanup.push(off, offUp);
+    show();
   }
 
   private openPiece(id: string, p: Piece, range: [number, number] | null) {
@@ -999,7 +1049,7 @@ export class App {
     this.cleanup.push(() => fallView?.stop());
     const body = h('div', { class: 'page wide' },
       h('div', { class: 'row between' },
-        h('div', {}, h('button', { class: 'ghost', onclick: () => this.intro(piece) }, '← ' + t('common.back')), h('b', { class: 'ptitle' }, ` ${piece.title}`)),
+        h('div', {}, h('button', { class: 'ghost', onclick: () => (pathId ? this.learn() : this.intro(piece)) }, '← ' + t('common.back')), h('b', { class: 'ptitle' }, ` ${piece.title}`)),
         h('div', { class: 'row topact' }, listen, listenAll, h('div', { class: 'metrowrap' }, tempoBtn, tempoPop), playBtn)),
       viewSwitch,
       info, planEl, h('div', { class: 'row between' }, h('div', { class: 'row' }, h('small', {}, t('prac.instrument')), instPills), h('small', { class: 'dim hint' }, t('prac.clickhint'))), wrap, fallHost,

@@ -10,6 +10,7 @@ export interface JourneyState { passed: string[]; later: string[]; builtin?: str
 export type Step = { id: string; done: boolean } & (
   | { kind: 'warm' | 'import' }
   | { kind: 'game'; game: number }
+  | { kind: 'keys'; count: number }
   | { kind: 'lesson'; lesson: number }
   | { kind: 'passage'; piece: Piece; passage: Passage }
   | { kind: 'whole'; piece: Piece }
@@ -72,6 +73,9 @@ export function buildJourney(o: { lessons: boolean[]; pieces: Piece[]; mastered:
   }
   // each of the five games gets its own step, whatever the number of lessons
   for (let g = 0; g < 5; g++) steps.splice(5 + g * 4, 0, { id: `game:${g}`, kind: 'game', game: g, done: passed.has(`game:${g}`) });
+  // first keys on the keyboard, one new note per step; anyone who has already played counts them as done
+  const played = o.warmups > 0 || passed.has('warm:0') || o.pieces.length > 0 || o.lessons.some(Boolean);
+  steps.unshift(...[1, 2, 3, 4, 5].map((count): Step => ({ id: `keys:${count}`, kind: 'keys', count, done: played || passed.has(`keys:${count}`) })));
   return steps;
 }
 

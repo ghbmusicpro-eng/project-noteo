@@ -9,6 +9,7 @@ import { getLang } from '../i18n/strings';
 import { sfx } from './sfx';
 import { drawMascot, isKid } from './scenery';
 import { makeQuiz, type Lang, type Topic, type Quiz } from '../core/theory-quiz';
+import { gameLevel, reportResult, tierText } from './tiers';
 
 const C = {
   en: { title: 'Note Crossing', how: 'How to play: each right answer makes the note hop one row forward. Roads have traffic, so answer fast while you stand on one! A wrong answer shows the explanation and you stay put. Reach row 20 to win. Keys 1–4 also answer.', learn: 'You train: reading intervals, building chords, major scales and key signatures, with an explanation for every mistake.', topics: { intervals: 'Intervals', chords: 'Chords', scales: 'Scales', keys: 'Key signatures' }, diff: ['Easy', 'Intermediate', 'Hard'], start: '▶ Start', back: 'Back', row: 'Row', lives: 'Lives', won: 'You crossed!', over: 'Ouch! Try again', again: 'Play again', why: 'Why:' },
@@ -19,18 +20,20 @@ const lang = (): Lang => (['en', 'fr', 'es'].includes(getLang()) ? getLang() : '
 
 export function noteCrossing(award: (xp: number) => void, back: () => void): HTMLElement {
   const L = C[lang()];
-  let diff = 1;
+  let diff = [0, 0, 1, 1, 2, 2][gameLevel(0) - 1];
+  const goalOf = () => [8, 12, 16, 20, 20, 24][gameLevel(0) - 1];
   const topics = new Set<Topic>(['intervals', 'chords']);
   const root = h('div', { class: 'gm-game xc' });
   const setup = () => {
     root.replaceChildren(h('div', { class: 'gm-head' }, h('button', { onclick: back, 'aria-label': L.back }, '✕'), h('b', {}, L.title)),
-      h('div', { class: 'gm-explain' }, h('p', {}, L.how), h('p', {}, L.learn)),
+      h('div', { class: 'gm-explain' }, h('p', {}, L.how.replace('20', String(goalOf()))), h('p', {}, L.learn)),
       h('div', { class: 'row' }, ...L.diff.map((d, i) => h('button', { class: 'pill' + (i === diff ? ' on' : ''), onclick: () => { diff = i; setup(); } }, d))),
       h('div', { class: 'row' }, ...(Object.keys(L.topics) as Topic[]).map((tp) => h('button', { class: 'pill' + (topics.has(tp) ? ' on' : ''), 'aria-pressed': String(topics.has(tp)), onclick: () => { if (topics.has(tp) && topics.size > 1) topics.delete(tp); else topics.add(tp); setup(); } }, L.topics[tp]))),
       h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: game }, L.start), h('button', { onclick: back }, L.back)));
   };
   const game = () => {
-    const W = 900, H = 480, LANE = 64, GOAL = 20;
+    const lv = gameLevel(0), MAX = [5, 4, 3, 3, 3, 2][lv - 1];
+    const W = 900, H = 480, LANE = 64, GOAL = goalOf();
     const cv = h('canvas', { class: 'cr-canvas', width: W, height: H, 'aria-label': L.title }) as HTMLCanvasElement;
     const ctx = cv.getContext('2d')!;
     const hud = h('div', { class: 'cr-hud' }), prompt = h('div', { class: 'xc-q' }), opts = h('div', { class: 'cr-opts' }), why = h('div', { class: 'xc-why', role: 'status' });
@@ -40,13 +43,13 @@ export function noteCrossing(award: (xp: number) => void, back: () => void): HTM
     const lanes = Array.from({ length: GOAL + 8 }, (_, i) => i === 0 || i % 4 === 0 || i >= GOAL ? { road: false, cars: [] as { x: number; w: number; c: string }[], v: 0 } : { road: true, cars: [] as { x: number; w: number; c: string }[], v: (i % 2 ? 1 : -1) * speed * (0.8 + Math.random() * 0.6) });
     const CAR = isKid() ? ['#4D8DFF', '#FFB020', '#9B5DE5', '#2FBF71'] : ['#15171A', '#C93C0E', '#1E5A4C', '#5B6067'];
     for (const ln of lanes) if (ln.road) for (let x = 0; x < W + 400; x += 230 + Math.random() * 150) if (Math.random() < density) ln.cars.push({ x, w: 70 + Math.random() * 50, c: CAR[Math.floor(Math.random() * CAR.length)] });
-    let row = 0, shown = 0, lives = 3, safeT = 0, hop = 0, last = performance.now(), raf = 0, ended = false, q: Quiz;
+    let row = 0, shown = 0, lives = MAX, safeT = 0, hop = 0, last = performance.now(), raf = 0, ended = false, q: Quiz;
     const PX = W / 2;
     const ask = () => {
       q = makeQuiz([...topics][Math.floor(Math.random() * topics.size)], lang(), diff);
       prompt.textContent = q.prompt;
       opts.replaceChildren(...q.options.map((o, i) => h('button', { class: 'cr-opt', onclick: () => answer(o) }, `${i + 1}. ${o}`)));
-      hud.textContent = `${L.row} ${row}/${GOAL}   ${L.lives} ${'♥'.repeat(lives)}${'♡'.repeat(3 - lives)}`;
+      hud.textContent = `${L.row} ${row}/${GOAL}   ${L.lives} ${'♥'.repeat(lives)}${'♡'.repeat(MAX - lives)}   ${tierText().level} ${lv}/6`;
     };
     const answer = (o: string) => {
       if (ended) return;
@@ -62,7 +65,8 @@ export function noteCrossing(award: (xp: number) => void, back: () => void): HTM
       if (won) sfx('level-passed');
       const xp = row * 5 + (won ? 40 : 0);
       award(xp);
-      root.replaceChildren(h('div', { class: 'lv-end' }, h('div', { class: 'lv-stars' }, won ? (lives === 3 ? '★★★' : lives === 2 ? '★★☆' : '★☆☆') : '☆☆☆'), h('h2', {}, won ? L.won : L.over), h('p', {}, `${L.row} ${row}/${GOAL}`), h('div', { class: 'lv-xp big' }, `+${xp} XP`),
+      reportResult(won, 0);
+      root.replaceChildren(h('div', { class: 'lv-end' }, h('div', { class: 'lv-stars' }, won ? (lives === MAX ? '★★★' : lives === MAX - 1 ? '★★☆' : '★☆☆') : '☆☆☆'), h('h2', {}, won ? L.won : L.over), h('p', {}, `${L.row} ${row}/${GOAL}`), h('div', { class: 'lv-xp big' }, `+${xp} XP`),
         h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: game }, L.again), h('button', { onclick: setup }, L.back))));
     };
     const kid = isKid();

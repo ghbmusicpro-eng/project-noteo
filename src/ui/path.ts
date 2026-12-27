@@ -10,6 +10,7 @@ import { gameTitle } from './games';
 import { navIcon } from './nav-icons';
 import { noteName } from '../core/analysis';
 import type { Step } from '../core/journey';
+import { exerciseTitle, tierText } from './tiers';
 
 const S = {
   en: { cont: 'Continue', start: 'Start', first: 'First steps on the piano', lessons: 'Lessons and games', learn: 'Learn a piece', piece: 'Your piece', review: 'Review · {x}', warm: 'Play the scale', game: 'Game · {x}', imp: 'Bring your piece', bars: 'bars {x}', whole: 'The whole piece', goal: 'Daily goal', streak: '{n} days' },
@@ -22,6 +23,7 @@ const OFF = [0, 70, 110, 70, 0, -70, -110, -70];
 
 function stepLabel(s: Step): string {
   const L = tr();
+  if (s.kind === 'exercise') return exerciseTitle(s.ex);
   if (s.kind === 'lesson') return fill(L.review, { x: levelInfo()[s.lesson].title });
   if (s.kind === 'passage') return fill(L.bars, { x: s.passage.label });
   if (s.kind === 'game') return fill(L.game, { x: gameTitle(s.game) });
@@ -49,11 +51,11 @@ export function pathScreen(c: PathCtx): HTMLElement {
     return wrap;
   };
   const unit = (title: string) => h('div', { class: 'pt-unit' }, h('b', {}, title));
-  const piano = c.steps.some((s) => s.kind === 'keys');
-  const path = h('div', { class: 'pt-path' }, unit(piano ? L.first : L.learn));
-  let pieceId = '';
+  const piano = c.steps.some((s) => s.kind === 'keys' || s.kind === 'exercise');
+  const path = h('div', { class: 'pt-path' }, c.steps.some((s) => s.kind === 'keys') ? unit(L.first) : piano ? '' : unit(L.learn));
+  let pieceId = '', group = '';
   c.steps.forEach((s, k) => {
-    if (s.id === 'warm:0') path.append(unit(L.lessons));
+    if (s.kind === 'exercise' && s.ex.group !== group) { group = s.ex.group; path.append(unit(tierText().groups[s.ex.group])); }
     if ((s.kind === 'passage' || s.kind === 'whole') && s.piece.id !== pieceId) {
       pieceId = s.piece.id;
       path.append(h('div', { class: 'pt-unit piece' }, h('small', {}, L.piece), h('b', {}, s.piece.title)));

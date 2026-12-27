@@ -37,6 +37,8 @@ import { addDailyXp, importSheet } from './home';
 import { chordRunner } from './chordrun';
 import { buildPianoPath, buildPiecePath, currentStep, loadJourney, markPassed, markLater, chooseBuiltin, resetJourney, type Step } from '../core/journey';
 import { pathScreen, type Tab } from './path';
+import { TIERS, tierText, exerciseTitle, tierOf, getTier, setTier, resetDifficulty, reportResult } from './tiers';
+import type { Exercise } from '../core/exercises';
 import { startLevel, levelInfo, levelStars } from './levels';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
@@ -201,7 +203,7 @@ export class App {
     const pieces = builtin ? [...this.imports, builtin] : this.imports;
     const steps = this.pathTab === 'piece'
       ? buildPiecePath({ pieces, mastered: (id) => !!this.profile.mastered[id], state })
-      : buildPianoPath({ lessons: levelInfo().map((_, i) => (stars[i] ?? 0) > 0), warmups: this.profile.warmups, hasPiece: pieces.length > 0, state });
+      : buildPianoPath({ tier: getTier(), lessons: levelInfo().map((_, i) => (stars[i] ?? 0) > 0), warmups: this.profile.warmups, hasPiece: pieces.length > 0, state });
     const section = this.pathTab === 'piece' ? 'piece' : 'levels';
     this.shell(section, pathScreen({
       today: today(), streak: this.profile.streak, goal: 30, steps, current: currentStep(steps, state),
@@ -224,6 +226,7 @@ export class App {
     this.lastStepAt = now;
     if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
     else if (s.kind === 'keys') this.keysStep(s.id, s.count);
+    else if (s.kind === 'exercise') this.exerciseStep(s.id, s.ex);
     else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); }, 'levels');
     else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
     else if (s.kind === 'import') this.importStep(s.id);
@@ -264,6 +267,66 @@ export class App {
       this.award(10);
       msg.textContent = { en: 'Well done!', fr: 'Bravo !', es: '¡Muy bien!' }[lang];
       body.append(h('button', { class: 'primary big', onclick: () => this.learn() }, pathText().next));
+    });
+    this.cleanup.push(off, offUp);
+    show();
+  }
+
+  /** A piano exercise: notes (or chords) played one after the other, with a limit of wrong notes. */
+  private exerciseStep(id: string, ex: Exercise) {
+    this.view = () => this.exerciseStep(id, ex);
+    const L = tierText();
+    const hidden = ex.group === 'P' || ex.group === 'M';
+    const max = hidden ? 1 : 2;
+    let i = 0, errors = 0, over = false, left = [...ex.notes[0]];
+    const info = h('p', { class: 'dim' });
+    const msg = h('p', { class: 'msg' });
+    const actions = h('div', { class: 'row' });
+    const holder = h('div', {});
+    const body = h('div', { class: 'page narrow' },
+      h('button', { class: 'ghost', onclick: () => this.learn() }, '← ' + t('common.back')),
+      h('h2', {}, exerciseTitle(ex)), h('p', {}, hidden ? L.read : L.lit), info, msg, actions, holder);
+    this.shell('levels', body);
+    const piano = new PianoView(holder, 21, 108, (m) => this.inputs.emit(m), 88, (m) => this.inputs.release(m));
+    const all = ex.notes.flatMap((g) => g);
+    piano.focus(Math.min(...all), Math.max(...all));
+    const show = (reveal = !hidden) => {
+      info.textContent = `${i + 1} / ${ex.notes.length} · ${L.errors} ${errors} / ${max}`;
+      msg.textContent = left.map((m) => noteName(m % 12, 0)).join(' + ');
+      piano.clear();
+      if (reveal) piano.mark(left, 'expect');
+    };
+    const finish = (won: boolean) => {
+      over = true;
+      piano.clear();
+      info.textContent = `${L.errors} ${errors} / ${max}`;
+      msg.textContent = won ? L.won : L.lost;
+      if (won) { markPassed(id); this.award(15); }
+      reportResult(won);
+      actions.replaceChildren(won
+        ? h('button', { class: 'primary big', onclick: () => this.learn() }, pathText().next)
+        : h('button', { class: 'primary big', onclick: () => this.exerciseStep(id, ex) }, L.retry));
+    };
+    const offUp = this.inputs.onOff((m) => piano.release(m));
+    const off = this.inputs.on((m) => {
+      if (over) return;
+      piano.press(m);
+      let k = left.indexOf(m);
+      if (k < 0) k = left.findIndex((x) => x % 12 === m % 12);
+      if (k < 0) {
+        errors++;
+        if (errors > max) finish(false); else show(true);
+        piano.flash(m, 'bad');
+        return;
+      }
+      left.splice(k, 1);
+      if (!left.length) {
+        i++;
+        if (i >= ex.notes.length) { finish(true); piano.flash(m, 'ok'); return; }
+        left = [...ex.notes[i]];
+      }
+      show();
+      piano.flash(m, 'ok');
     });
     this.cleanup.push(off, offUp);
     show();
@@ -333,13 +396,14 @@ export class App {
         h('label', {}, t('ob.name')),
         h('input', { type: 'text', value: name, maxlength: 24, oninput: (e: Event) => { name = (e.target as HTMLInputElement).value; } }),
         h('label', {}, t('ob.level')),
-        h('div', { class: 'grid2' }, ...(['new', 'some', 'intermediate', 'advanced'] as const).map((k) =>
-          h('button', { class: 'choice' + (level === k ? ' on' : ''), onclick: () => { level = k; draw(); } }, h('b', {}, t('ob.' + k)), h('span', {}, t('ob.' + k + '.d'))))),
+        h('div', { class: 'grid2' }, ...(['new', 'intermediate', 'advanced'] as const).map((k) =>
+          h('button', { class: 'choice' + (level === k ? ' on' : ''), onclick: () => { level = k; draw(); } }, h('b', {}, tierText().tiers[tierOf(k)]), h('span', {}, tierText().desc[tierOf(k)])))),
         h('label', {}, t('set.mode')),
         h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (mode === k ? ' on' : ''), onclick: () => { mode = k; draw(); } }, t('set.mode.' + k)))),
         h('label', {}, t('ob.input')),
         h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (input === k ? ' on' : ''), onclick: () => { input = k; draw(); } }, t('in.' + k)))),
         h('button', { class: 'primary big', onclick: () => {
+          setTier(tierOf(level));
           this.profile = placementProfile(level, { ...newProfile(), name: name.trim() || 'Player', lang, avatar });
           this.settings = { ...this.settings, input, mode, showNames: mode === 'kid' ? true : this.settings.showNames, onboarded: true };
           this.applyMode();
@@ -1087,6 +1151,8 @@ export class App {
       h('div', { class: 'row' },
         h('button', { class: 'pill', onclick: () => void this.settingsScreen() }, pathText().settings),
         h('button', { class: 'pill', onclick: () => this.library() }, pathText().pieces)),
+      h('h3', {}, tierText().yours),
+      h('div', { class: 'row' }, ...TIERS.map((k) => h('button', { class: 'pill' + (getTier() === k ? ' on' : ''), onclick: () => { setTier(k); this.rankScreen(); } }, tierText().tiers[k]))),
       h('div', { class: 'card rankhero' }, h('div', { class: 'rankname big' }, `${this.rankName(rp.rank)} ${['I', 'II', 'III'][rp.tier - 1]}`),
         h('div', { class: 'bar' }, h('i', { style: { width: Math.round(rp.fraction * 100) + '%' } })), h('small', {}, `${this.profile.xp} XP`), h('p', { class: 'dim' }, t('rank.how'))),
       h('div', { class: 'ladder' }, ...RANKS.map((r) => {
@@ -1140,7 +1206,7 @@ export class App {
       test,
       h('h3', {}, t('set.licences')),
       h('details', { class: 'credits' }, h('summary', {}, t('set.licnote')), h('ul', {}, ...insts.map((i) => h('li', {}, i.credit, ' — ', h('a', { href: i.url, target: '_blank', rel: 'noreferrer' }, 'source'))))),
-      h('button', { class: 'danger', onclick: () => { if (confirm(t('set.confirm'))) { this.profile = newProfile(); this.settings = { ...this.settings, onboarded: false }; this.imports = []; saveImports([]); resetJourney(); this.save(); this.onboarding(); } } }, t('set.reset')));
+      h('button', { class: 'danger', onclick: () => { if (confirm(t('set.confirm'))) { this.profile = newProfile(); this.settings = { ...this.settings, onboarded: false }; this.imports = []; saveImports([]); resetJourney(); resetDifficulty(); this.save(); this.onboarding(); } } }, t('set.reset')));
     this.shell('settings', body);
     const off = this.inputs.on((m) => { test.textContent = `♪ ${noteName(m % 12, 0)}${Math.floor(m / 12) - 1}`; });
     this.cleanup.push(off);

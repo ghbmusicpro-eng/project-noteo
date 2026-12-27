@@ -7,6 +7,7 @@ import { h } from './dom';
 import { getLang } from '../i18n/strings';
 import { sfx } from './sfx';
 import { drawScene, drawMascot } from './scenery';
+import { gameLevel, reportResult } from './tiers';
 
 type Inputs = { on: (fn: (m: number) => void) => () => void; onOff: (fn: (m: number) => void) => () => void };
 type Fam = 'triad' | 'inv' | 'sev' | 'nine';
@@ -43,8 +44,8 @@ function makeChord(fams: Fam[], diff: number): Chord {
 
 export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: () => void): HTMLElement {
   const L = tr();
-  let diff = 1;
-  const fams = new Set<Fam>(['triad']);
+  let diff = [0, 0, 1, 1, 2, 2][gameLevel(4) - 1];
+  const fams = new Set<Fam>((['triad', 'inv', 'sev', 'nine'] as Fam[]).slice(0, Math.max(1, gameLevel(4) - 2)));
   const root = h('div', { class: 'cr page' });
   const setup = () => {
     const famBtns = (Object.keys(L.fams) as Fam[]).map((f) => h('button', { class: 'pill' + (fams.has(f) ? ' on' : ''), 'aria-pressed': String(fams.has(f)), onclick: (e: Event) => { if (fams.has(f) && fams.size > 1) fams.delete(f); else fams.add(f); (e.currentTarget as HTMLElement).classList.toggle('on', fams.has(f)); } }, L.fams[f]));
@@ -60,8 +61,9 @@ export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: (
     root.replaceChildren(h('div', { class: 'cr-top' }, hud, target), cv, opts);
     const kid = document.documentElement.classList.contains('kid');
     const col = kid ? { bg: '#D9F5C9', ink: '#1e1b2e', run: '#FF6B57', block: '#4D8DFF' } : { bg: '#F4F5F1', ink: '#15171A', run: '#C93C0E', block: '#15171A' };
-    let dist = 0, speed = [150, 200, 260][diff], lives = 3, score = 0, jumpT = -1, last = performance.now(), raf = 0, ended = false, flash = 0;
-    const GOAL = 15;
+    const lv = gameLevel(4), MAX = [5, 4, 3, 3, 3, 2][lv - 1];
+    let dist = 0, speed = [90, 110, 150, 180, 200, 260][lv - 1] * [0.85, 1, 1.15][diff], lives = MAX, score = 0, jumpT = -1, last = performance.now(), raf = 0, ended = false, flash = 0;
+    const GOAL = [6, 8, 10, 12, 15, 15][lv - 1];
     const obs: { x: number; chord: Chord; done: boolean; hit: boolean }[] = [];
     const spawn = (x: number) => obs.push({ x, chord: makeChord([...fams], diff), done: false, hit: false });
     spawn(W + 80); spawn(W + 80 + 380);
@@ -70,13 +72,20 @@ export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: (
     const showTarget = () => {
       const o = next();
       target.replaceChildren(h('small', {}, L.play), h('b', {}, o ? o.chord.label : ''));
-      hud.textContent = `${L.score} ${score}/${GOAL}   ${L.lives} ${'♥'.repeat(lives)}${'♡'.repeat(3 - lives)}`;
+      hud.textContent = `${L.score} ${score}/${GOAL}   ${L.lives} ${'♥'.repeat(lives)}${'♡'.repeat(MAX - lives)}`;
       if (!o) return;
       const wrongs = [makeChord([...fams], diff), makeChord([...fams], diff)].filter((c) => c.notes !== o.chord.notes);
       opts.replaceChildren(...[o.chord, ...wrongs].sort(() => Math.random() - 0.5).map((c) => h('button', { class: 'cr-opt', onclick: () => (c === o.chord ? clear(o) : miss()) }, c.notes)));
     };
     const clear = (o: (typeof obs)[number]) => { if (o.done || ended) return; o.done = true; score++; jumpT = 0; sfx('right', 0.6); speed *= 1.04; showTarget(); };
-    const miss = () => { if (ended) return; flash = 0.3; sfx('wrong', 0.6); };
+    const miss = () => {
+      if (ended) return;
+      flash = 0.3; sfx('wrong', 0.6);
+      // no trying every answer in a row
+      const buttons = opts.querySelectorAll('button');
+      buttons.forEach((b) => (b.disabled = true));
+      setTimeout(() => buttons.forEach((b) => (b.disabled = false)), 1500);
+    };
     const tryChord = () => {
       const o = next(); if (!o || o.x - RX > 520) return;
       const pcs = new Set([...held].map((m) => m % 12));
@@ -91,6 +100,7 @@ export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: (
       const won = score >= GOAL;
       if (won) sfx('level-passed'); else sfx('wrong');
       award(score * 5 + (won ? 30 : 0));
+      reportResult(won, 4);
       root.replaceChildren(h('div', { class: 'lv-end' }, h('div', { class: 'lv-stars' }, won ? '★★★' : score >= 8 ? '★★☆' : score >= 4 ? '★☆☆' : '☆☆☆'), h('h2', {}, won ? L.won : L.over), h('p', {}, `${L.score} ${score}/${GOAL}`), h('div', { class: 'lv-xp big' }, `+${score * 5 + (won ? 30 : 0)} XP`),
         h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: game }, L.again), h('button', { onclick: setup }, L.back))));
     };

@@ -49,7 +49,6 @@ export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerende
   const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),
     h('div', { class: 'gm-grid' }, ...L.g.map(([t, sub, tag], i) => h('button', { class: `gm-card c${i}`, onclick: () => open(i) }, icon(i), h('span', { class: 'gm-tag' }, tag), h('b', {}, t), h('span', { class: 'gm-sub' }, sub), h('span', { class: 'gm-go' }, L.play + ' →')))));
   return page;
-  return page;
 }
 
 const endScreen = (title: string, line: string, xp: number, won: boolean, again: () => void, back: () => void) => {
@@ -163,6 +162,6 @@ function memory(award: (xp: number) => void, back: () => void): HTMLElement {
     else { sfx('wrong', 0.5); lock = true; setTimeout(() => { for (const x of [a, b]) { x.el.classList.remove('up'); x.el.textContent = ''; } lock = false; }, 800); }
     if (moves >= max && found < pairs.length) lose();
   } }, '')));
-  root.append(head(back, L.g[3][0], levelChip(lv), movesEl), grid);
+  root.append(head(back, L.g[4][0], levelChip(lv), movesEl), grid);
   return root;
 }

@@ -7,6 +7,7 @@ export function pianoTiles(
   award: (xp: number) => void,
   back: () => void
 ) {
+  void inputs;
   const NOTE_NAMES = ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
   const MIDIS = [60, 62, 64, 65, 67, 69, 71, 72];
   const MELODY = [60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60, 64, 67, 64, 60, 62];
@@ -32,8 +33,6 @@ export function pianoTiles(
   const BASE_SPEED = 110,
     SLOW_SPEED = 65,
     BASE_INTERVAL = 1.7;
-
-  const screen = h('div', { id: 'pt-screen', style: 'width:100%;height:100%;display:flex;flex-direction:column;background:#FBFAFF;color:#1F1B2E;font-family:Nunito,sans-serif' });
 
   const topbar = h('div', { style: 'display:flex;align-items:center;gap:14px;padding:10px 22px;flex-shrink:0' },
     h('button', { onclick: back, style: 'background:none;border:0;cursor:pointer;display:flex;align-items:center;gap:6px;color:#9C94AA;font-weight:800;font-size:15px;padding:6px 10px;border-radius:12px' }, '← Retour'),
@@ -281,6 +280,7 @@ export function pianoTiles(
 
   function endGame(won: boolean) {
     running = false;
+    award(score * 5);
     const goImg = document.getElementById('pt-go-img');
     const goTitle = document.getElementById('pt-go-title');
     const goStats = document.getElementById('pt-go-stats');
@@ -308,7 +308,7 @@ export function pianoTiles(
   }, 'Ralentir le tempo');
 
   const slowWrap = h('div', { style: 'display:flex;justify-content:center;padding:6px 0 10px' }, slowBtn);
-  topbar.after(slowWrap);
+  kbWrap.append(slowWrap);
 
   const pauseBtn = h('button', {
     style: 'background:none;border:0;cursor:pointer;padding:4px;display:flex;margin-left:auto',
@@ -322,7 +322,7 @@ export function pianoTiles(
   const scoreBox = topbar.querySelector('div:last-child');
   if (scoreBox) scoreBox.prepend(pauseBtn);
 
-  const timeoutId = setInterval(() => {
+  setInterval(() => {
     if (running && !paused && elapsed >= 120) endGame(true);
   }, 500);
 

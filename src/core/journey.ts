@@ -14,6 +14,7 @@ export type Step = { id: string; done: boolean } & (
   | { kind: 'game'; game: number }
   | { kind: 'keys'; count: number }
   | { kind: 'exercise'; ex: Exercise }
+  | { kind: 'falling'; ex: Exercise }
   | { kind: 'lesson'; lesson: number }
   | { kind: 'passage'; piece: Piece; passage: Passage }
   | { kind: 'whole'; piece: Piece }
@@ -61,6 +62,8 @@ export function buildPianoPath(o: { tier: Tier; lessons: boolean[]; warmups: num
     : [lesson(0), game(1), lesson(1), game(2), lesson(2), game(3), lesson(3), again, game(4), lesson(4), game(0), lesson(5), lesson(6), lesson(7)];
   EXERCISES.filter((e) => GROUPS[o.tier].includes(e.group)).forEach((ex, i) => {
     steps.push({ id: `ex:${ex.id}`, kind: 'exercise', ex, done: passed.has(`ex:${ex.id}`) });
+    // every third exercise, add its "falling notes" version as the next step
+    if (i % 3 === 2) steps.push({ id: `falling:${ex.id}`, kind: 'falling', ex, done: passed.has(`falling:${ex.id}`) });
     if (i % 2) steps.push(...extras.splice(0, 1));
   });
   return [...steps, ...extras];

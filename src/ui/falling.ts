@@ -121,8 +121,22 @@ export function openFalling(piece: Piece, inputs: Inputs, labels: { back: string
     const wOf = (m: number) => (isBlack(m) ? kw * 0.6 : kw);
     const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1d1424'); bg.addColorStop(1, '#33243d'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
     if (opts.embedded) { c.fillStyle = 'rgba(255,255,255,.03)'; whites.forEach((m, i) => { if (i % 2) c.fillRect(i * kw, 0, kw, hitY); }); }
+    // faint staff lines and treble clef on the left, so the lane reads like a score
+    const laneTop = 46, laneBottom = Math.max(laneTop + 40, hitY - 14);
+    const lineH = (laneBottom - laneTop) / 4;
+    c.strokeStyle = 'rgba(255,255,255,.05)'; c.lineWidth = 1;
+    // main staff lines (treble clef)
+    for (let i = 0; i < 5; i++) { const y = laneTop + lineH * i; c.beginPath(); c.moveTo(58, y); c.lineTo(W, y); c.stroke(); }
+    // ledger lines above (high notes)
+    for (let i = 1; i <= 4; i++) { const y = laneTop - lineH * i; c.beginPath(); c.moveTo(58, y); c.lineTo(W, y); c.stroke(); }
+    // ledger lines below (low notes, treble)
+    for (let i = 1; i <= 2; i++) { const y = laneBottom + lineH * i; c.beginPath(); c.moveTo(58, y); c.lineTo(W, y); c.stroke(); }
+    // treble clef
+    c.save(); c.globalAlpha = 0.45; c.fillStyle = '#f7e9c9'; c.font = `${Math.max(44, laneBottom - laneTop)}px 'Segoe UI Symbol', serif`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('\u{1D11E}', 6, (laneTop + laneBottom) / 2); c.restore();
+    // bass clef (for reference, positioned where lower notes would be)
+    c.save(); c.globalAlpha = 0.25; c.fillStyle = '#f7e9c9'; c.font = `${Math.max(32, lineH * 2)}px 'Segoe UI Symbol', serif`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('\u{1D122}', 10, laneBottom + lineH * 3); c.restore();
     // octave guide lines
-    c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1;
+    c.strokeStyle = 'rgba(255,255,255,.06)';
     for (const m of whites) if (m % 12 === 0) { c.beginPath(); c.moveTo(xOf(m), 0); c.lineTo(xOf(m), hitY); c.stroke(); }
     const pxPerBeat = hitY / 5.5;
     const p = demoPos ?? pos;
@@ -141,9 +155,9 @@ export function openFalling(piece: Piece, inputs: Inputs, labels: { back: string
         const hot = grp === g && waiting && !x.hit;
         c.fillStyle = x.hit || (demoPos != null && n.start + n.dur <= demoPos) ? '#2fbf71' : n.staff === 1 ? '#ff6b57' : '#20b2aa';
         if (hot) c.fillStyle = (Math.floor(performance.now() / 250) % 2) ? '#ffd166' : c.fillStyle;
-        const top = Math.max(-5, y0), hh = Math.max(8, Math.min(y1, hitY) - top - 2);
-        c.save(); if (!x.hit) { c.shadowColor = c.fillStyle as string; c.shadowBlur = hot ? 18 : 8; } c.beginPath(); c.roundRect(nx + 1, top, nw - 2, hh, Math.min(8, nw / 2)); c.fill(); c.restore(); c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.roundRect(nx + 2, top + 1, Math.max(2, nw * 0.28), Math.max(2, hh - 2), 3); c.fill();
-        if (hh > 16) { c.fillStyle = 'rgba(0,0,0,.55)'; c.font = `700 ${Math.min(13, nw * 0.7)}px system-ui`; c.textAlign = 'center'; c.fillText(NAMES[n.midi % 12], nx + nw / 2, Math.min(y1, hitY) - 6); }
+        const top = Math.max(-5, y0), hh = Math.max(18, Math.min(y1, hitY) - top - 2);
+        c.save(); if (!x.hit) { c.shadowColor = c.fillStyle as string; c.shadowBlur = hot ? 26 : 10; } c.beginPath(); c.roundRect(nx + 1, top, nw - 2, hh, Math.min(12, nw / 2)); c.fill(); c.restore(); c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.roundRect(nx + 2, top + 1, Math.max(2, nw * 0.28), Math.max(2, hh - 2), 3); c.fill();
+        if (hh > 24) { c.fillStyle = 'rgba(0,0,0,.6)'; c.font = `700 ${Math.min(16, Math.max(11, nw * 0.85))}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(NAMES[n.midi % 12], nx + nw / 2, Math.min(y1, hitY) - 10); c.textBaseline = 'alphabetic'; }
       }
     }
     // hit line and keyboard
@@ -153,6 +167,12 @@ export function openFalling(piece: Piece, inputs: Inputs, labels: { back: string
     if (kbH) for (let m = lo; m <= hi; m++) if (isBlack(m)) {
       c.fillStyle = down.has(m) || sounding.has(m) ? '#2fbf71' : need.has(m) && waiting ? '#d4a017' : '#1d1414';
       c.fillRect(xOf(m), hitY, wOf(m), kbH * 0.62);
+    }
+    if (kbH && g && waiting) for (const x of g.notes.filter((q) => !q.hit)) {
+      const m = x.n.midi;
+      c.fillStyle = '#1d1424'; c.font = `700 ${Math.min(13, wOf(m) * 0.7)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(NAMES[m % 12], xOf(m) + wOf(m) / 2, hitY + (isBlack(m) ? kbH * 0.31 : kbH / 2));
+      c.textBaseline = 'alphabetic';
     }
     for (const [m, t0] of wrongKeys) { const a = 1 - (performance.now() - t0) / 500; if (a <= 0) wrongKeys.delete(m); else { c.fillStyle = `rgba(229,72,77,${a})`; c.fillRect(xOf(m), hitY, wOf(m), isBlack(m) ? kbH * 0.62 : kbH); } }
     if (performance.now() - flashWrong < 250) { c.fillStyle = 'rgba(229,72,77,.12)'; c.fillRect(0, 0, W, hitY); }

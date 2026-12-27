@@ -24,6 +24,7 @@ const OFF = [0, 70, 110, 70, 0, -70, -110, -70];
 function stepLabel(s: Step): string {
   const L = tr();
   if (s.kind === 'exercise') return exerciseTitle(s.ex);
+  if (s.kind === 'falling') return exerciseTitle(s.ex);
   if (s.kind === 'lesson') return fill(L.review, { x: levelInfo()[s.lesson].title });
   if (s.kind === 'passage') return fill(L.bars, { x: s.passage.label });
   if (s.kind === 'game') return fill(L.game, { x: gameTitle(s.game) });

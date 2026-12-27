@@ -39,6 +39,7 @@ import { buildPianoPath, buildPiecePath, currentStep, loadJourney, markPassed, m
 import { pathScreen, type Tab } from './path';
 import { TIERS, tierText, exerciseTitle, tierOf, getTier, setTier, resetDifficulty, reportResult } from './tiers';
 import type { Exercise } from '../core/exercises';
+import { exerciseToPiece } from '../core/exercises';
 import { startLevel, levelInfo, levelStars } from './levels';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
@@ -227,6 +228,7 @@ export class App {
     if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
     else if (s.kind === 'keys') this.keysStep(s.id, s.count);
     else if (s.kind === 'exercise') this.exerciseStep(s.id, s.ex);
+    else if (s.kind === 'falling') this.fallingStep(s.id, s.ex);
     else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); }, 'levels');
     else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
     else if (s.kind === 'import') this.importStep(s.id);
@@ -270,6 +272,27 @@ export class App {
     });
     this.cleanup.push(off, offUp);
     show();
+  }
+
+  /** Same exercise as a level, but shown as falling notes on a staff instead of lighting up the keyboard. */
+  private fallingStep(id: string, ex: Exercise) {
+    this.view = () => this.fallingStep(id, ex);
+    const L = tierText();
+    const back = h('button', { class: 'ghost', onclick: () => this.learn() }, '← ' + t('common.back'));
+    const title = h('h2', {}, exerciseTitle(ex));
+    const holder = h('div', {});
+    this.shell('levels', h('div', { class: 'page narrow' }, back, title, holder));
+    const startLbl = { en: 'Start', fr: 'Commencer', es: 'Empezar' }[getLang() as 'en' | 'fr' | 'es'] ?? 'Start';
+    const handle = openFalling(exerciseToPiece(ex), this.inputs, {
+      back: t('common.back'), start: startLbl, both: 'Both', right: 'Right', left: 'Left', again: L.retry, done: pathText().next, wait: '…',
+    }, {
+      embedded: true,
+      onClose: () => this.learn(),
+    });
+    holder.replaceWith(handle.el);
+    this.cleanup.push(() => handle.stop());
+    const origStop = handle.stop;
+    handle.stop = () => { markPassed(id); this.award(15); origStop(); };
   }
 
   /** A piano exercise: notes (or chords) played one after the other, with a limit of wrong notes. */

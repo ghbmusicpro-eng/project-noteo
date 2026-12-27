@@ -27,6 +27,21 @@ const chromatic = () => { const up = Array.from({ length: 25 }, (_, i) => 60 + i
 
 const ex = (id: string, title: Exercise['title'], notes: number[][]): Exercise => ({ id, group: id[0] as Group, title, notes });
 
+/** Turn an exercise's chord list into a playable Piece for the "falling notes" view: one beat per chord, 76 BPM. */
+export function exerciseToPiece(e: Exercise): import('./types').Piece {
+  const BEAT = 1;
+  const notes: import('./types').Note[] = [];
+  let nid = 0;
+  e.notes.forEach((chord, i) => {
+    for (const midi of chord) notes.push({ id: nid++, midi, start: i * BEAT, dur: BEAT * 0.95, staff: midi < 60 ? 2 : 1, voice: 1, measure: i });
+  });
+  return {
+    id: `ex-falling:${e.id}`, title: e.title[0], composer: '', source: 'builtin',
+    notes, measures: e.notes.map((_, i) => ({ index: i, start: i * BEAT })) as import('./types').Piece['measures'],
+    bpm: 76, keyFifths: 0, mode: 'major', timeSig: [4, 4],
+  } as import('./types').Piece;
+}
+
 export const EXERCISES: Exercise[] = [
   ex('D1', ['Find C', 'Trouve le Do', 'Encuentra el Do'], n('C4 C4 C4 C4 C4')),
   ex('D2', ['Three notes', 'Trois notes', 'Tres notas'], n('C4 D4 E4 D4 C4')),

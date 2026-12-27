@@ -161,6 +161,16 @@ export function renderStaff(canvas: HTMLCanvasElement, piece: Piece, o: StaffOpt
   if (piece.composer) text(piece.composer, o.width - sp, sp * 3.0, `italic ${sp * 1.05}px Georgia, serif`, dim, 'right');
   text(`${piece.timeSig[0]}/${piece.timeSig[1]}  ♩ = ${piece.bpm}`, sp, sp * 3.0, `${sp * 1.0}px system-ui, sans-serif`, dim);
 
+  // ---- determine clefs: treble or bass based on notes in this piece
+  let hasTrebleNotes = false, hasBassBotes = false;
+  for (const n of piece.notes) {
+    const octave = Math.floor(n.midi / 12) - 1;
+    if (n.staff === 1 && octave >= 4) hasTrebleNotes = true;
+    if (n.staff === 2 && octave <= 4) hasBassBotes = true;
+  }
+  const showTreble = hasTrebleNotes || !hasBassBotes;
+  const showBass = hasBassBotes;
+
   // ---- layout metrics shared by all rows
   const padX = sp * 0.8;
   const clefW = sp * 3.3;
@@ -190,8 +200,8 @@ export function renderStaff(canvas: HTMLCanvasElement, piece: Piece, o: StaffOpt
     c.lineWidth = Math.max(1, sp / 11);
 
     // clefs: G clef sits on the 2nd line, F clef on the 4th line
-    text(glyph(G.gClef), padX + sp * 0.5, trebleBottom - sp, bravura(sp * 4), ink);
-    text(glyph(G.fClef), padX + sp * 0.5, bassTop + sp, bravura(sp * 4), ink);
+    if (showTreble) text(glyph(G.gClef), padX + sp * 0.5, trebleBottom - sp, bravura(sp * 4), ink);
+    if (showBass) text(glyph(G.fClef), padX + sp * 0.5, bassTop + sp, bravura(sp * 4), ink);
 
     // key signature
     if (fifths !== 0) {

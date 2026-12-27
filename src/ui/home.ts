@@ -47,7 +47,7 @@ export function importSheet(onFile: HomeCtx['onFile']) {
   const wrap = h('div', { class: 'nt-scrim', onclick: (e: Event) => { if (e.target === wrap) close(); } },
     h('div', { class: 'nt-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': L.sheet },
       h('h2', {}, L.sheet), drop,
-      opt('i-score', L.mxl, L.mxlSub, '.mxl,.xml,.musicxml', true), opt('i-upload', L.pdf, L.pdfSub, '.pdf'), opt('i-midi', L.midi, L.midiSub, '.mid,.midi'),
+      opt('i-score', L.mxl, L.mxlSub, '.mxl,.xml,.musicxml', true), opt('i-upload', L.pdf, (window as unknown as { noteoDesktop?: { omr?: unknown } }).noteoDesktop?.omr ? L.pdfSub : { en: 'On the web: display only, it will not become a piece to learn', fr: 'Sur le web : affichage seul, il ne devient pas un morceau à apprendre', es: 'En la web: solo se muestra, no se convierte en una pieza para aprender' }[(getLang() as 'en' | 'fr' | 'es')], '.pdf'), opt('i-midi', L.midi, L.midiSub, '.mid,.midi'),
       h('button', { class: 'nt-btn white', onclick: close }, L.cancel)));
   document.addEventListener('keydown', esc);
   document.body.append(wrap);

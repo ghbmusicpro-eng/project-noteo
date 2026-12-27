@@ -82,7 +82,7 @@ export function levelsScreen(award: (xp: number) => void, rerender: () => void, 
   return page;
 }
 
-function play(li: number, award: (xp: number) => void, rerender: () => void): HTMLElement {
+function play(li: number, award: (xp: number) => void, rerender: () => void, chain = true): HTMLElement {
   const L = tr(), qs = MAKE[li]();
   let i = 0, right = 0, combo = 0, best = 0, xp = 0, hintsLeft = MAX_HINTS;
   const root = h('div', { class: 'lv-game' });
@@ -146,7 +146,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void): HT
     const bonus = pass ? 20 : 0;
     if (pass) { sfx('level-passed'); confetti(); }
     award(xp + bonus);
-    const next = pass && li + 1 < MAKE.length;
+    const next = pass && chain && li + 1 < MAKE.length;
     root.replaceChildren(h('div', { class: 'lv-end' },
       h('div', { class: 'lv-stars' }, '★'.repeat(st) + '☆'.repeat(3 - st)),
       h('h2', {}, pass ? (BOSS[li] ? L.bossPassed : L.passed) : L.retry),
@@ -158,7 +158,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void): HT
           ? h('button', { class: 'primary big', onclick: () => root.replaceWith(play(li + 1, award, rerender)) }, L.nextLevel)
           : h('button', { class: 'primary big', onclick: rerender }, L.back),
         next ? h('button', { onclick: rerender }, L.back) : null,
-        h('button', { onclick: () => root.replaceWith(play(li, award, rerender)) }, L.replay))));
+        h('button', { onclick: () => root.replaceWith(play(li, award, rerender, chain)) }, L.replay))));
   };
   render();
   return root;

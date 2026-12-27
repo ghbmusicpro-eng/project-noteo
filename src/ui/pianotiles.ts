@@ -10,7 +10,7 @@ export function pianoTiles(
   back: () => void
 ) {
   const NAME: Record<number, string> = { 60: 'Do', 62: 'Ré', 64: 'Mi', 65: 'Fa', 67: 'Sol', 69: 'La', 71: 'Si', 72: 'Do' };
-  const MELODY = [60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60, 64, 67, 64, 60, 62, 65, 69, 72, 69, 65, 64, 60];
+  const MELODY = [60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60];
   // hauteur en interlignes sous la ligne du haut (clé de sol)
   const STAFF_POS: Record<number, number> = { 60: 5, 62: 4.5, 64: 4, 65: 3.5, 67: 3, 69: 2.5, 71: 2, 72: 1.5 };
   const LINE_PX = 76;
@@ -280,7 +280,7 @@ export function pianoTiles(
   });
 
   function startGame() {
-    score = 0; hearts = 5; melIdx = 0; notes = []; elapsed = 0; lastFrame = null; scrollX = 0; spawnTimer = 0;
+    score = 0; hearts = 5; melIdx = 1; notes = [{ midi: MELODY[0], x: canvas.width * 0.5 + 60, hit: false, dead: false }]; elapsed = 0; lastFrame = null; scrollX = 0; spawnTimer = 0;
     running = true; paused = false;
     scoreVal.textContent = '0'; timerEl.textContent = '0:00'; tempoVal.textContent = '80';
     pauseIcon.src = 'noteo/i-pause.svg';
@@ -315,6 +315,7 @@ export function pianoTiles(
   resize();
   renderHearts();
   drawStaff();
+  window.setTimeout(() => { resize(); drawStaff(); }, 0);
 
   return root;
 }

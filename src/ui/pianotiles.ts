@@ -1,6 +1,8 @@
 import { h } from './dom';
 
 import { Inputs } from '../io/inputs';
+import { PianoView } from './keyboard';
+import { playNote } from '../io/audio';
 
 export function pianoTiles(
   inputs: Inputs,
@@ -36,7 +38,7 @@ export function pianoTiles(
   const screen = h('div', { id: 'pt-screen', style: 'width:100%;height:100%;display:flex;flex-direction:column;background:#FBFAFF;color:#1F1B2E;font-family:Nunito,sans-serif' });
 
   const topbar = h('div', { style: 'display:flex;align-items:center;gap:14px;padding:10px 22px;flex-shrink:0' },
-    h('button', { onclick: back, style: 'background:none;border:0;cursor:pointer;display:flex;align-items:center;gap:6px;color:#9C94AA;font-weight:800;font-size:15px;padding:6px 10px;border-radius:12px' }, '← Retour'),
+    h('button', { onclick: () => { leave(); back(); }, style: 'background:none;border:0;cursor:pointer;display:flex;align-items:center;gap:6px;color:#9C94AA;font-weight:800;font-size:15px;padding:6px 10px;border-radius:12px' }, '← Retour'),
     h('h1', { style: 'font-size:20px;font-weight:900;color:#4C5BD4;letter-spacing:-.01em;flex:1;text-align:center' }, 'Piano Tiles'),
     h('div', { style: 'display:flex;align-items:center;gap:10px;font-size:16px;font-weight:800;color:#9C94AA' },
       'Score ',
@@ -79,11 +81,11 @@ export function pianoTiles(
     gameover
   );
 
-  const kbWrap = h('div', { style: 'flex-shrink:0;background:#fff;padding:8px 18px 10px;border-top:2px solid #E6E2F2' },
-    h('div', { 'data-piano': 'C4-C5', style: 'font-size:0!important;line-height:0!important' })
-  );
+  const holder = h('div', {});
+  new PianoView(holder, 60, 72, (m) => { playNote(m, 0, 0.6, 0.7); inputs.emit(m); }, 13, (m) => inputs.release(m));
+  const kbWrap = h('div', { style: 'flex-shrink:0;background:#fff;padding:8px 18px 10px;border-top:2px solid #E6E2F2' }, holder);
 
-  const root = h('div', { style: 'width:100%;height:100%;display:flex;flex-direction:column' },
+  const root = h('div', { style: 'width:100%;height:calc(100vh - 180px);min-height:520px;display:flex;flex-direction:column' },
     topbar,
     middle,
     kbWrap
@@ -114,9 +116,10 @@ export function pianoTiles(
 
     ctx.strokeStyle = '#1F1B2E';
     ctx.lineWidth = 1.5;
-    ctx.font = `bold ${H * 0.16 * 1.17}px serif`;
+    ctx.font = `${H * 0.045 * 5.5}px serif`;
     ctx.fillStyle = '#1F1B2E';
-    ctx.fillText('𝄞', 6 - 7, H * 0.72 + 17);
+    ctx.textAlign = 'left';
+    ctx.fillText('𝄞', 18, staffY(4) + H * 0.015);
 
     for (let i = 0; i < 5; i++) {
       const y = staffY(i);
@@ -198,6 +201,7 @@ export function pianoTiles(
 
   function loop(ts: number) {
     if (!running) return;
+    if (!root.isConnected) { leave(); return; }
     if (lastFrame === null) lastFrame = ts;
     const dt = paused ? 0 : (ts - lastFrame) / 1000;
     lastFrame = ts;
@@ -291,11 +295,16 @@ export function pianoTiles(
     if (gameoverEl) gameoverEl.style.display = 'flex';
   }
 
-  document.addEventListener('note', (e: Event) => {
-    const event = e as CustomEvent;
-    const midi = event.detail?.midi;
+  const off = inputs.on((midi) => {
+    if (!root.isConnected) { leave(); return; }
     tryHit(midi);
   });
+
+  function leave() {
+    running = false;
+    off();
+    clearInterval(timeoutId);
+  }
 
   const slowBtn = h('button', {
     id: 'pt-slow',

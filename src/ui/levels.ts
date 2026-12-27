@@ -91,9 +91,11 @@ const OFFSET = ['8%', '18%', '28%', '38%', '48%', '56%', '64%', '72%', '80%', '8
 export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement { return h('div'); } // stub for app.ts
 export function startLevel(li: number, award: (xp: number) => void, rerender: () => void): HTMLElement { return h('div'); }
 export const levelInfo = () => ({ lv: [], tiers: [], locked: '' });
-export const levelStars = (): number[] => [];
-}
-  const L = tr(), stars = load();
+export const levelStars = (): number[] => {
+  try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
+};
+
+const L = tr(), stars = load();
   const map = h('div', { class: 'lv-map' });
   map.append(h('div', { class: 'lv-scene', 'aria-hidden': 'true' }));
   MAKE.forEach((_, i) => {

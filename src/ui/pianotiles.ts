@@ -294,7 +294,7 @@ export function pianoTiles(
   document.addEventListener('note', (e: Event) => {
     const event = e as CustomEvent;
     const midi = event.detail?.midi;
-    tryHit(midi);
+    if (typeof midi === 'number') tryHit(midi);
   });
 
   const slowBtn = h('button', {

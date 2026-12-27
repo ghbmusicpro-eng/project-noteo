@@ -227,7 +227,23 @@ export class App {
     if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
     else if (s.kind === 'keys') this.keysStep(s.id, s.count);
     else if (s.kind === 'exercise') this.exerciseStep(s.id, s.ex);
+    else if (s.kind === 'falling') this.fallingStep(s.id, s.ex);
     else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); }, 'levels');
+    else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
+    else if (s.kind === 'import') this.importStep(s.id);
+    else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
+  }
+
+  /** A piano exercise played as falling notes instead of the note-by-note exercise screen. */
+  private fallingStep(id: string, exr: Exercise) {
+    this.view = () => this.fallingStep(id, exr);
+    const fallLabels = { back: t('common.close'), start: t('fall.start'), both: t('fall.both'), right: t('fall.right'), left: t('fall.left'), again: t('fall.again'), done: t('fall.done'), wait: t('fall.wait') };
+    const body = h('div', { class: 'page narrow' },
+      h('button', { class: 'ghost', onclick: () => this.learn() }, '← ' + t('common.back')));
+    this.shell('levels', body);
+    const piece = exerciseToPiece(exr);
+    const fallView = openFalling(piece, this.inputs, fallLabels, { embedded: true, onClose: () => { markPassed(id); this.award(15); this.learn(); } });
+    body.append(fallView.el);
     else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
     else if (s.kind === 'import') this.importStep(s.id);
     else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);

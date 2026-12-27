@@ -14,6 +14,7 @@ export type Step = { id: string; done: boolean } & (
   | { kind: 'game'; game: number }
   | { kind: 'keys'; count: number }
   | { kind: 'exercise'; ex: Exercise }
+  | { kind: 'falling'; ex: Exercise }
   | { kind: 'lesson'; lesson: number }
   | { kind: 'passage'; piece: Piece; passage: Passage }
   | { kind: 'whole'; piece: Piece }

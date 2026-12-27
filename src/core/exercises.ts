@@ -27,6 +27,17 @@ const chromatic = () => { const up = Array.from({ length: 25 }, (_, i) => 60 + i
 
 const ex = (id: string, title: Exercise['title'], notes: number[][]): Exercise => ({ id, group: id[0] as Group, title, notes });
 
+/** Turns an exercise's note groups into a minimal playable Piece for the falling-notes view. */
+export function exerciseToPiece(exr: Exercise): import('./types').Piece {
+  let t = 0;
+  const notes = exr.notes.flatMap((group) => {
+    const row = group.map((midi) => ({ midi, time: t, duration: 1, staff: (midi < 60 ? 2 : 1) as 1 | 2 }));
+    t += 1;
+    return row;
+  });
+  return { id: `ex:${exr.id}`, title: exr.title[1], notes, musicXml: undefined } as import('./types').Piece;
+}
+
 export const EXERCISES: Exercise[] = [
   ex('D1', ['Find C', 'Trouve le Do', 'Encuentra el Do'], n('C4 C4 C4 C4 C4')),
   ex('D2', ['Three notes', 'Trois notes', 'Tres notas'], n('C4 D4 E4 D4 C4')),

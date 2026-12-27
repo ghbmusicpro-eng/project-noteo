@@ -121,11 +121,20 @@ export function openFalling(piece: Piece, inputs: Inputs, labels: { back: string
     const wOf = (m: number) => (isBlack(m) ? kw * 0.6 : kw);
     const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1d1424'); bg.addColorStop(1, '#33243d'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
     if (opts.embedded) { c.fillStyle = 'rgba(255,255,255,.03)'; whites.forEach((m, i) => { if (i % 2) c.fillRect(i * kw, 0, kw, hitY); }); }
-    // faint staff lines and a treble clef on the left, so the lane reads like a score
+    // faint staff lines and treble clef on the left, so the lane reads like a score
     const laneTop = 46, laneBottom = Math.max(laneTop + 40, hitY - 14);
+    const lineH = (laneBottom - laneTop) / 4;
     c.strokeStyle = 'rgba(255,255,255,.05)'; c.lineWidth = 1;
-    for (let i = 0; i < 5; i++) { const y = laneTop + ((laneBottom - laneTop) / 4) * i; c.beginPath(); c.moveTo(58, y); c.lineTo(W, y); c.stroke(); }
+    // main staff lines (treble clef)
+    for (let i = 0; i < 5; i++) { const y = laneTop + lineH * i; c.beginPath(); c.moveTo(58, y); c.lineTo(W, y); c.stroke(); }
+    // ledger lines above (high notes)
+    for (let i = 1; i <= 4; i++) { const y = laneTop - lineH * i; c.beginPath(); c.moveTo(58, y); c.lineTo(W, y); c.stroke(); }
+    // ledger lines below (low notes, treble)
+    for (let i = 1; i <= 2; i++) { const y = laneBottom + lineH * i; c.beginPath(); c.moveTo(58, y); c.lineTo(W, y); c.stroke(); }
+    // treble clef
     c.save(); c.globalAlpha = 0.45; c.fillStyle = '#f7e9c9'; c.font = `${Math.max(44, laneBottom - laneTop)}px 'Segoe UI Symbol', serif`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('\u{1D11E}', 6, (laneTop + laneBottom) / 2); c.restore();
+    // bass clef (for reference, positioned where lower notes would be)
+    c.save(); c.globalAlpha = 0.25; c.fillStyle = '#f7e9c9'; c.font = `${Math.max(32, lineH * 2)}px 'Segoe UI Symbol', serif`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('\u{1D122}', 10, laneBottom + lineH * 3); c.restore();
     // octave guide lines
     c.strokeStyle = 'rgba(255,255,255,.06)';
     for (const m of whites) if (m % 12 === 0) { c.beginPath(); c.moveTo(xOf(m), 0); c.lineTo(xOf(m), hitY); c.stroke(); }

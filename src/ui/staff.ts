@@ -295,15 +295,16 @@ export function renderStaff(canvas: HTMLCanvasElement, piece: Piece, o: StaffOpt
       if ([0.75, 1.5, 3].some((v) => Math.abs(n.dur - v) < 1e-6)) {
         c.fillStyle = color; c.beginPath(); c.arc(x + headW * 0.95, y - (pos % 2 === 0 ? sp * 0.25 : 0), sp * 0.16, 0, Math.PI * 2); c.fill();
       }
-      // note name: large, with a halo, on the side opposite to the stem
+      // note name: centred under the notehead, same baseline for every note (ledger lines included),
+      // kept visually subordinate to the staff itself (smaller, neutral ink colour, not the status colour)
       if (o.showNames) {
         let label = names[n.midi % 12];
         if (o.solfege) label = label.replace(/^[A-G]/, (l) => SOLFEGE[l]);
-        const fy = up ? y + sp * 2.3 : y - sp * 1.5;
-        c.font = `700 ${Math.max(13, sp * 1.15)}px system-ui, sans-serif`;
+        const fy = base + sp * 2.1;
+        c.font = `600 ${Math.max(11, sp * 0.95)}px system-ui, sans-serif`;
         c.textAlign = 'center'; c.lineJoin = 'round';
-        c.strokeStyle = paper; c.lineWidth = 4; c.strokeText(label, x, fy);
-        c.fillStyle = color; c.fillText(label, x, fy);
+        c.strokeStyle = paper; c.lineWidth = 3; c.strokeText(label, x, fy);
+        c.fillStyle = dim; c.fillText(label, x, fy);
         c.textAlign = 'left';
       }
       layout.glyphs.push({ x, y, w: headW, note: n });

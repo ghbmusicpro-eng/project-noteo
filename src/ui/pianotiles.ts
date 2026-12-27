@@ -9,195 +9,206 @@ export function pianoTiles(
   award: (xp: number) => void,
   back: () => void
 ) {
-  const NOTE_NAMES = ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
-  const MIDIS = [60, 62, 64, 65, 67, 69, 71, 72];
-  const MELODY = [60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60, 64, 67, 64, 60, 62];
+  const NAME: Record<number, string> = { 60: 'Do', 62: 'Ré', 64: 'Mi', 65: 'Fa', 67: 'Sol', 69: 'La', 71: 'Si', 72: 'Do' };
+  const MELODY = [60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60, 64, 67, 64, 60, 62, 65, 69, 72, 69, 65, 64, 60];
+  // hauteur en interlignes sous la ligne du haut (clé de sol)
+  const STAFF_POS: Record<number, number> = { 60: 5, 62: 4.5, 64: 4, 65: 3.5, 67: 3, 69: 2.5, 71: 2, 72: 1.5 };
+  const LINE_PX = 76;
+  const SPEED0 = 120;
 
   let score = 0,
     hearts = 5,
     melIdx = 0,
     running = false,
-    paused = false,
-    slow = false;
+    paused = false;
   let elapsed = 0,
     lastFrame: number | null = null,
-    lastSpawn = -99;
-  let notes: Array<{
-    midi: number;
-    x: number;
-    y: number;
-    label: string;
-    hit: boolean;
-    miss: boolean;
-  }> = [];
+    scrollX = 0,
+    spawnTimer = 0,
+    slow = false;
+  let notes: Array<{ midi: number; x: number; hit: boolean; dead: boolean }> = [];
+  let rhythmTimer: ReturnType<typeof setInterval> | null = null;
+  const icon = (name: string, width: number) => h('img', { src: `noteo/${name}.svg`, alt: '', style: `width:${width}px` }) as HTMLImageElement;
 
-  const BASE_SPEED = 110,
-    SLOW_SPEED = 65,
-    BASE_INTERVAL = 1.7;
+  const btnBack = h('button', {
+    onclick: () => { leave(); back(); },
+    style: 'background:none;border:0;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;color:#9C94AA;font-weight:800;font-size:15px;padding:6px 0;border-radius:12px'
+  }, icon('i-back', 24), 'Retour');
 
-  const screen = h('div', { id: 'pt-screen', style: 'width:100%;height:100%;display:flex;flex-direction:column;background:#FBFAFF;color:#1F1B2E;font-family:Nunito,sans-serif' });
+  const tempoVal = h('b', {}, '80');
+  const tempoBox = h('span', { style: 'display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:900;color:#4C5BD4;background:#EEF0FF;border-radius:99px;padding:4px 10px' }, icon('i-metro', 18), tempoVal);
 
-  const topbar = h('div', { style: 'display:flex;align-items:center;gap:14px;padding:10px 22px;flex-shrink:0' },
-    h('button', { onclick: () => { leave(); back(); }, style: 'background:none;border:0;cursor:pointer;display:flex;align-items:center;gap:6px;color:#9C94AA;font-weight:800;font-size:15px;padding:6px 10px;border-radius:12px' }, '← Retour'),
-    h('h1', { style: 'font-size:20px;font-weight:900;color:#4C5BD4;letter-spacing:-.01em;flex:1;text-align:center' }, 'Piano Tiles'),
-    h('div', { style: 'display:flex;align-items:center;gap:10px;font-size:16px;font-weight:800;color:#9C94AA' },
-      'Score ',
-      h('span', { id: 'pt-score', style: 'color:#4C5BD4;font-size:22px' }, '0'),
-      h('span', { id: 'pt-timer', style: 'font-size:22px;font-weight:900;color:#1F1B2E;margin-left:16px' }, '0:00')
-    )
+  const pauseIcon = icon('i-pause', 22);
+  const btnPause = h('button', {
+    onclick: () => {
+      if (!running) return;
+      paused = !paused;
+      if (paused) lastFrame = null;
+      pauseIcon.src = paused ? 'noteo/i-play.svg' : 'noteo/i-pause.svg';
+    },
+    style: 'background:none;border:0;cursor:pointer;padding:4px;display:flex;align-items:center;position:relative;z-index:9;scale:1.218'
+  }, pauseIcon);
+
+  const heartRow = h('span', { style: 'display:inline-flex;gap:2px' });
+  const timerEl = h('span', { style: 'font-size:21px;font-weight:900;color:#1F1B2E' }, '0:00');
+  const scoreVal = h('span', { style: 'color:#4C5BD4;font-size:22px;font-weight:900;position:relative;z-index:9;translate:-51.4px 45.2px' }, '0');
+
+  const scoreBox = h('div', { style: 'margin-left:auto;display:flex;align-items:center;gap:5px;font-size:15px;font-weight:800;color:#9C94AA;white-space:nowrap' },
+    tempoBox, btnPause, heartRow, timerEl, scoreVal
   );
 
-  const canvas = h('canvas', { id: 'pt-canvas', style: 'width:100%;height:100%;display:block' }) as HTMLCanvasElement;
+  const topbar = h('div', { style: 'display:flex;align-items:center;gap:4px;padding:10px 8px;flex-shrink:0;background:#fff' },
+    btnBack, scoreBox
+  );
+
+  const canvas = h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%' }) as HTMLCanvasElement;
   const ctx = canvas.getContext('2d')!;
 
-  const overlay = h('div', { id: 'pt-overlay', style: 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(251,250,255,.88);z-index:20' },
-    h('img', { src: 'noteo/mascot-happy.svg', alt: '', style: 'width:100px' }),
-    h('h2', { style: 'font-size:30px;font-weight:900;color:#1F1B2E' }, 'Prêt à jouer ?'),
-    h('p', { style: 'color:#9C94AA;font-size:16px;text-align:center;max-width:30ch' },
-      'Une note descend, tu appuies sur la bonne touche. ',
-      h('b', { style: 'color:#D97706' }, 'La première minute est facile.')
+  const rhythmText = h('span', { style: 'display:inline-block;background:rgba(255,255,255,.85);border:2px solid #E6E2F2;border-radius:99px;padding:4px 12px;font-weight:900;font-size:13px;color:#9C94AA' }, 'Do majeur');
+  const rhythmBox = h('div', { style: 'position:absolute;top:10px;left:12px;z-index:10;pointer-events:none' }, rhythmText);
+
+  const btnPlay = h('button', {
+    onclick: startGame,
+    style: 'min-width:200px;font-size:16px;background:#FF9A1F;border:0;color:#fff;border-radius:16px;padding:14px 24px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px'
+  }, icon('i-play', 24), 'Jouer');
+
+  const overlay = h('div', { style: 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(251,250,255,.9);z-index:20' },
+    h('img', { src: 'noteo/mascot-happy.svg', alt: '', style: 'width:96px' }),
+    h('h2', { style: 'font-size:28px;font-weight:900' }, 'Prêt à jouer ?'),
+    h('p', { style: 'color:#9C94AA;font-size:15px;text-align:center;max-width:30ch;padding:0 20px' },
+      'Les notes glissent sur la portée. Quand une note croise la ligne orange, joue la bonne touche. ',
+      h('b', { style: 'color:#D9790A' }, 'La première minute est facile.')
     ),
-    h('button', {
-      id: 'pt-play',
-      onclick: startGame,
-      style: 'min-width:200px;font-size:17px;background:#FF9A1F;border:0;color:#fff;border-radius:16px;padding:14px 24px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px'
-    }, '▶ Jouer')
+    btnPlay
   );
 
-  const gameover = h('div', { id: 'pt-gameover', style: 'display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(251,250,255,.92);z-index:30' },
-    h('img', { id: 'pt-go-img', src: 'noteo/cheer-g.svg', alt: '', style: 'width:120px' }),
-    h('h2', { id: 'pt-go-title', style: 'font-size:32px;font-weight:900;color:#D97706' }, 'Bravo !'),
-    h('div', { id: 'pt-go-stats', style: 'font-size:17px;color:#9C94AA' }),
-    h('button', {
-      id: 'pt-replay',
-      onclick: startGame,
-      style: 'min-width:200px;font-size:17px;background:#FF9A1F;border:0;color:#fff;border-radius:16px;padding:14px 24px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px'
-    }, '▶ Rejouer')
+  const goImg = h('img', { src: 'noteo/cheer-g.svg', alt: '', style: 'width:120px' }) as HTMLImageElement;
+  const goTitle = h('h2', { style: 'font-size:28px;font-weight:900;color:#D9790A' }, 'Bravo !');
+  const goStats = h('div', { style: 'font-size:16px;color:#9C94AA' });
+  const btnReplay = h('button', {
+    onclick: startGame,
+    style: 'min-width:200px;font-size:16px;background:#FF9A1F;border:0;color:#fff;border-radius:16px;padding:14px 24px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px'
+  }, icon('i-play', 24), 'Rejouer');
+  const gameover = h('div', { style: 'display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(251,250,255,.92);z-index:30' },
+    goImg, goTitle, goStats, btnReplay
   );
 
-  const middle = h('div', { style: 'flex:1;position:relative;overflow:hidden;background:#fff' },
-    canvas,
-    overlay,
-    gameover
+  const middle = h('div', { style: 'flex:1;position:relative;overflow:hidden;background:linear-gradient(160deg,#ECEBFB 0%,#FDF3E7 100%)' },
+    canvas, rhythmBox, overlay, gameover
   );
 
-  const holder = h('div', {});
+  const slowBtn = h('button', {
+    onclick: () => {
+      slow = !slow;
+      slowBtn.textContent = slow ? 'Vitesse normale' : 'Ralentir le tempo';
+    },
+    style: 'position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:10;white-space:nowrap;background:#fff;border:2px solid #E6E2F2;color:#4C5BD4;border-radius:99px;padding:6px 14px;font-size:13px;font-weight:900;cursor:pointer'
+  }, 'Ralentir le tempo');
+  middle.insertBefore(slowBtn, overlay);
+
+  const holder = h('div', { class: 'pt-kb' });
+  const kbStyle = h('style', {}, '.pt-kb *{font-size:0!important;line-height:0!important}');
   new PianoView(holder, 60, 72, (m) => { playNote(m, 0, 0.6, 0.7); inputs.emit(m); }, 13, (m) => inputs.release(m));
-  const kbWrap = h('div', { style: 'flex-shrink:0;background:#fff;padding:8px 18px 10px;border-top:2px solid #E6E2F2' }, holder);
+  const kbWrap = h('div', { style: 'flex-shrink:0;background:#fff;padding:6px 14px 8px;border-top:2px solid #E6E2F2' }, kbStyle, holder);
 
   const root = h('div', { style: 'width:100%;height:calc(100vh - 180px);min-height:520px;display:flex;flex-direction:column' },
-    topbar,
-    middle,
-    kbWrap
+    topbar, middle, kbWrap
   );
-
-  function noteName(midi: number): string {
-    const i = MIDIS.indexOf(midi);
-    return NOTE_NAMES[i < 0 ? 0 : i];
-  }
-
-  function hitY(): number {
-    return canvas.height * 0.94;
-  }
-
-  function staffY(i: number): number {
-    return (canvas.height * 0.1) + (i * canvas.height * 0.045);
-  }
 
   function resize() {
     canvas.width = canvas.offsetWidth;
     canvas.height = canvas.offsetHeight;
   }
+  function hitX() { return canvas.width * 0.5; }
+  function staffTop() { return canvas.height * 0.30; }
+  function lineGap() { return Math.min(canvas.height * 0.062, 46); }
+  function yOf(midi: number) { return staffTop() + (4 - STAFF_POS[midi]) * lineGap(); }
 
-  function draw() {
-    const W = canvas.width,
-      H = canvas.height;
+  function drawStaff() {
+    const W = canvas.width, H = canvas.height;
     ctx.clearRect(0, 0, W, H);
-
+    const top = staffTop(), gap = lineGap(), left = 58;
     ctx.strokeStyle = '#1F1B2E';
     ctx.lineWidth = 1.5;
-    ctx.font = `${H * 0.045 * 5.5}px serif`;
-    ctx.fillStyle = '#1F1B2E';
-    ctx.textAlign = 'left';
-    ctx.fillText('𝄞', 18, staffY(4) + H * 0.015);
-
     for (let i = 0; i < 5; i++) {
-      const y = staffY(i);
       ctx.beginPath();
-      ctx.moveTo(70, y);
-      ctx.lineTo(W - 16, y);
+      ctx.moveTo(left, top + i * gap);
+      ctx.lineTo(W - 14, top + i * gap);
       ctx.stroke();
     }
+    const clefSize = gap * 6.4 * 0.895;
+    ctx.fillStyle = '#1F1B2E';
+    ctx.font = `900 ${clefSize}px serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText('𝄞', left - 13, top + 3.4 * gap + 17);
 
-    ctx.strokeStyle = '#FFC800';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([10, 8]);
+    ctx.strokeStyle = '#FF9A1F';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(70, hitY());
-    ctx.lineTo(W - 16, hitY());
+    ctx.moveTo(hitX(), top - gap * 0.8);
+    ctx.lineTo(hitX(), top + 5.6 * gap);
     ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.fillStyle = '#D9790A';
+    ctx.beginPath(); ctx.arc(hitX(), top - gap * 0.8, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hitX(), top + 5.6 * gap, 5, 0, Math.PI * 2); ctx.fill();
 
     notes.forEach((n) => {
-      if (n.miss) return;
-      const ny = n.y;
-      const x = n.x;
+      if (n.dead) return;
+      const sx = n.x - scrollX;
+      if (sx < -70 || sx > W + 70) return;
+      const y = yOf(n.midi);
+      if (n.midi === 60) {
+        ctx.strokeStyle = '#1F1B2E';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(sx - 26, y); ctx.lineTo(sx + 26, y); ctx.stroke();
+      }
       if (n.hit) {
-        ctx.globalAlpha = 0.35;
-        ctx.fillStyle = '#0B7A4E';
-        ctx.beginPath();
-        ctx.arc(x, ny, 20, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.strokeStyle = '#0B7A4E';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(sx, y, 22, 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
         return;
       }
       ctx.fillStyle = '#1F1B2E';
-      ctx.beginPath();
-      ctx.ellipse(x, ny, 12, 9, -0.3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(sx, y);
+      ctx.rotate(-0.35);
+      ctx.beginPath(); ctx.ellipse(0, 0, 17, 12, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#1F1B2E';
       ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(x + 12, ny);
-      ctx.lineTo(x + 12, ny - 34);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x + 12, ny - 34);
-      ctx.quadraticCurveTo(x + 26, ny - 30, x + 24, ny - 18);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(17, -42); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(17, -42); ctx.quadraticCurveTo(33, -36, 31, -20); ctx.stroke();
+      ctx.restore();
       ctx.fillStyle = '#5B5873';
-      ctx.font = '800 13px Nunito,sans-serif';
+      ctx.font = '800 12px Nunito,sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(n.label, x, ny + 26);
+      ctx.fillText(NAME[n.midi], sx, y + 26);
     });
-  }
-
-  function spawn() {
-    const midi = MELODY[melIdx % MELODY.length];
-    melIdx++;
-    const W = canvas.width;
-    notes.push({
-      midi,
-      x: 100 + Math.random() * (W - 220),
-      y: -30,
-      label: noteName(midi),
-      hit: false,
-      miss: false
-    });
-  }
-
-  function loseHeart() {
-    hearts = Math.max(0, hearts - 1);
-    renderHearts();
-    if (hearts === 0) endGame(false);
   }
 
   function renderHearts() {
-    const scoreEl = document.getElementById('pt-score');
-    if (scoreEl) {
-      scoreEl.textContent = score.toString();
+    heartRow.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const dot = h('span', { style: `font-size:14px;color:${i < hearts ? '#D92D3F' : '#E6E2F2'}` }, '♥');
+      heartRow.appendChild(dot);
     }
   }
+
+  function startRhythm() {
+    stopRhythm();
+    rhythmTimer = setInterval(() => {
+      if (running && !paused) rhythmText.textContent = 'Do majeur';
+    }, 1400);
+  }
+  function stopRhythm() {
+    if (rhythmTimer) clearInterval(rhythmTimer);
+    rhythmTimer = null;
+  }
+
+  function speed() { return (SPEED0 + Math.min(90, elapsed * 1.4)) * (slow ? 0.6 : 1); }
+  function spawnGap() { return Math.max(1.5, 2.1 - elapsed * 0.008) * (slow ? 1.5 : 1); }
+  function tempoNow() { return Math.round(80 + Math.min(50, elapsed * 0.7)); }
 
   function loop(ts: number) {
     if (!running) return;
@@ -205,94 +216,62 @@ export function pianoTiles(
     if (lastFrame === null) lastFrame = ts;
     const dt = paused ? 0 : (ts - lastFrame) / 1000;
     lastFrame = ts;
-    if (!paused) elapsed += dt;
-
-    const speed = slow ? SLOW_SPEED : BASE_SPEED;
-    const interval = slow ? BASE_INTERVAL * 1.5 : BASE_INTERVAL;
-    if (elapsed - lastSpawn > interval) {
-      lastSpawn = elapsed;
-      spawn();
-    }
-
-    const hy = hitY();
-    notes.forEach((n) => {
-      if (n.hit || n.miss) return;
-      n.y += speed * dt;
-      if (n.y > hy + 30) {
-        n.miss = true;
-        loseHeart();
+    if (!paused) {
+      elapsed += dt;
+      scrollX += speed() * dt;
+      spawnTimer += dt;
+      if (spawnTimer >= spawnGap()) {
+        spawnTimer = 0;
+        notes.push({ midi: MELODY[melIdx % MELODY.length], x: scrollX + canvas.width + 40, hit: false, dead: false });
+        melIdx++;
       }
-    });
-    notes = notes.filter((n) => n.y < canvas.height + 60);
-
-    const m = Math.floor(elapsed / 60);
-    const s = Math.floor(elapsed % 60);
-    const timerEl = document.getElementById('pt-timer');
-    if (timerEl) {
+      const hx = hitX();
+      notes.forEach((n) => {
+        if (!n.hit && !n.dead && n.x - scrollX < hx - LINE_PX) {
+          n.dead = true;
+          loseHeart();
+        }
+      });
+      notes = notes.filter((n) => !n.dead);
+      const m = Math.floor(elapsed / 60), s = Math.floor(elapsed % 60);
       timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+      tempoVal.textContent = String(tempoNow());
+      if (running && elapsed >= 120) endGame();
     }
-    draw();
+    drawStaff();
     requestAnimationFrame(loop);
+  }
+
+  function loseHeart() {
+    hearts = Math.max(0, hearts - 1);
+    renderHearts();
+    if (hearts === 0) endGame();
   }
 
   function tryHit(midi: number) {
     if (!running || paused) return;
-    const hy = hitY(),
-      win = 70;
-    let best = notes.find((n) => !n.hit && !n.miss && n.midi === midi && Math.abs(n.y - hitY()) < win) ?? null,
-      bd = Infinity;
+    const hx = hitX();
+    let best: (typeof notes)[number] | null = null;
+    let bd = Infinity;
     notes.forEach((n) => {
-      if (n.hit || n.miss || n.midi !== midi) return;
-      const d = Math.abs(n.y - hy);
-      if (d < win && d < bd) {
-        if (!best || d < bd) {
-          best = n;
-          bd = d;
-        }
+      if (n.hit || n.dead || n.midi !== midi) return;
+      const d = Math.abs(n.x - scrollX - hx);
+      if (d < LINE_PX && d < bd) {
+        best = n;
+        bd = d;
       }
     });
     if (best) {
-      best.hit = true;
-      score += Math.max(10, Math.round(((win - bd) / win) * 100));
-      renderHearts();
+      const won = best as (typeof notes)[number];
+      won.hit = true;
+      score += Math.max(10, Math.round(((LINE_PX - bd) / LINE_PX) * 100));
+      scoreVal.textContent = String(score);
       setTimeout(() => {
-        notes = notes.filter((x) => x !== best);
-      }, 350);
+        notes = notes.filter((x) => x !== won);
+      }, 400);
     } else {
       loseHeart();
     }
-  }
-
-  function startGame() {
-    score = 0;
-    hearts = 5;
-    melIdx = 0;
-    notes = [];
-    elapsed = 0;
-    lastSpawn = -99;
-    lastFrame = null;
-    running = true;
-    paused = false;
-    slow = false;
-    renderHearts();
-    const overlayEl = document.getElementById('pt-overlay');
-    const gameoverEl = document.getElementById('pt-gameover');
-    if (overlayEl) overlayEl.style.display = 'none';
-    if (gameoverEl) gameoverEl.style.display = 'none';
-    resize();
-    requestAnimationFrame(loop);
-  }
-
-  function endGame(won: boolean) {
-    running = false;
-    const goImg = document.getElementById('pt-go-img');
-    const goTitle = document.getElementById('pt-go-title');
-    const goStats = document.getElementById('pt-go-stats');
-    const gameoverEl = document.getElementById('pt-gameover');
-    if (goImg) goImg.setAttribute('src', won || hearts > 0 ? 'noteo/cheer-g.svg' : 'noteo/oops-g.svg');
-    if (goTitle) goTitle.textContent = hearts > 0 ? 'Bravo !' : 'Pas de chance…';
-    if (goStats) goStats.innerHTML = `Score final : <b>${score}</b> &nbsp;·&nbsp; Temps : <b>${(document.getElementById('pt-timer') as HTMLElement)?.textContent || '0:00'}</b>`;
-    if (gameoverEl) gameoverEl.style.display = 'flex';
   }
 
   const off = inputs.on((midi) => {
@@ -300,49 +279,42 @@ export function pianoTiles(
     tryHit(midi);
   });
 
-  function leave() {
-    running = false;
-    off();
-    clearInterval(timeoutId);
+  function startGame() {
+    score = 0; hearts = 5; melIdx = 0; notes = []; elapsed = 0; lastFrame = null; scrollX = 0; spawnTimer = 0;
+    running = true; paused = false;
+    scoreVal.textContent = '0'; timerEl.textContent = '0:00'; tempoVal.textContent = '80';
+    pauseIcon.src = 'noteo/i-pause.svg';
+    renderHearts(); startRhythm();
+    overlay.style.display = 'none';
+    gameover.style.display = 'none';
+    resize();
+    requestAnimationFrame(loop);
   }
 
-  const slowBtn = h('button', {
-    id: 'pt-slow',
-    style: 'margin:0 14px;background:#F3F1F8;border:2px solid #E6E2F2;color:#4C5BD4;border-radius:14px;padding:10px 14px;font-size:13px;font-weight:900;cursor:pointer;width:calc(100% - 28px)',
-    onclick: () => {
-      slow = !slow;
-      slowBtn.classList.toggle('active', slow);
-      slowBtn.textContent = slow ? 'Vitesse normale' : 'Ralentir le tempo';
-    }
-  }, 'Ralentir le tempo');
+  function endGame() {
+    running = false;
+    stopRhythm();
+    if (hearts > 0) award(15);
+    goImg.src = hearts > 0 ? 'noteo/cheer-g.svg' : 'noteo/oops-g.svg';
+    goTitle.textContent = hearts > 0 ? 'Bravo !' : 'Pas de chance…';
+    goStats.innerHTML = `Score : <b>${score}</b> &nbsp;·&nbsp; Temps : <b>${timerEl.textContent}</b>`;
+    gameover.style.display = 'flex';
+  }
 
-  const slowWrap = h('div', { style: 'display:flex;justify-content:center;padding:6px 0 10px' }, slowBtn);
-  topbar.after(slowWrap);
-
-  const pauseBtn = h('button', {
-    style: 'background:none;border:0;cursor:pointer;padding:4px;display:flex;margin-left:auto',
-    onclick: () => {
-      if (!running) return;
-      paused = !paused;
-      if (paused) lastFrame = null;
-    }
-  }, '⏸');
-
-  const scoreBox = topbar.querySelector('div:last-child');
-  if (scoreBox) scoreBox.prepend(pauseBtn);
-
-  const timeoutId = setInterval(() => {
-    if (running && !paused && elapsed >= 120) endGame(true);
-  }, 500);
+  function leave() {
+    running = false;
+    stopRhythm();
+    off();
+  }
 
   window.addEventListener('resize', () => {
     resize();
-    if (!running) draw();
+    if (!running) drawStaff();
   });
 
   resize();
   renderHearts();
-  draw();
+  drawStaff();
 
   return root;
 }

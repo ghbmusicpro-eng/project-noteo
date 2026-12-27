@@ -38,7 +38,6 @@ export function pianoTiles(inputs: Inputs, award: (xp: number) => void, back: ()
   
   const canvas = h('canvas', { class: 'pt-canvas' }) as HTMLCanvasElement;
   const scoreEl = h('span', { class: 'chip' }, `${L.score} 0`);
-  const startBtn = h('button', { class: 'primary', onclick: toggle }, '▶ ' + L.start);
   
   const down = new Set<number>();
   const offOn = inputs.on((m) => {
@@ -57,12 +56,15 @@ export function pianoTiles(inputs: Inputs, award: (xp: number) => void, back: ()
   });
   const offOff = inputs.onOff((m) => down.delete(m));
   
+  const startBtn = h('button', { class: 'primary', onclick: toggle }, '▶ ' + L.start);
+  
   const toggle = () => {
     if (finished) {
       notes = [];
       score = 0;
       timeLeft = duration;
       nextNoteTime = 0;
+      finished = false;
     }
     running = !running;
     startBtn.textContent = running ? '⏸' : '▶ ' + L.start;

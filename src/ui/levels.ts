@@ -89,14 +89,13 @@ const TIER = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1];
 const BOSS = [false, false, false, false, false, false, false, false, false, true];
 const OFFSET = ['8%', '18%', '28%', '38%', '48%', '56%', '64%', '72%', '80%', '88%'];
 
-export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement { return h('div'); } // stub for app.ts
-export function startLevel(li: number, award: (xp: number) => void, rerender: () => void): HTMLElement { return h('div'); }
-export const levelInfo = () => ({ lv: [], tiers: [], locked: '' });
 export const levelStars = (): number[] => {
   try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
 };
+export const levelInfo = () => ({ lv: tr().lv, tiers: tr().tiers, locked: tr().locked });
 
-const L = tr(), stars = load();
+export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement {
+  const L = tr(), stars = load();
   const map = h('div', { class: 'lv-map' });
   map.append(h('div', { class: 'lv-scene', 'aria-hidden': 'true' }));
   MAKE.forEach((_, i) => {
@@ -109,6 +108,10 @@ const L = tr(), stars = load();
   const page = h('div', { class: 'page lv' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro), map);
   if (inputs) page.append(h('h3', {}, E.games), h('button', { class: 'lv-game-card', onclick: () => page.replaceWith(chordRunner(inputs, award, () => page.replaceWith(levelsScreen(award, rerender, inputs)))) }, h('b', {}, '🎹 ' + E.run), h('span', {}, E.runSub)));
   return page;
+}
+
+export function startLevel(li: number, award: (xp: number) => void, rerender: () => void): HTMLElement {
+  return play(li, award, rerender);
 }
 
 function play(li: number, award: (xp: number) => void, rerender: () => void, chain = true): HTMLElement {

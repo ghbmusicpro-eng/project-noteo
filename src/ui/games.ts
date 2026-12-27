@@ -44,9 +44,8 @@ export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerende
     return chordRunner(inputs, award, back);
   };
   if (start !== undefined) return make(start);
-  const open = (i: number) => page.replaceWith(make(i));
   const page = h('div', { class: 'page gm' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro),
-    h('div', { class: 'gm-grid' }, ...L.g.map(([t, sub, tag], i) => h('button', { class: `gm-card c${i}`, onclick: () => open(i) }, icon(i), h('span', { class: 'gm-tag' }, tag), h('b', {}, t), h('span', { class: 'gm-sub' }, sub), h('span', { class: 'gm-go' }, L.play + ' →')))));
+    h('div', { class: 'gm-grid' }, ...L.g.map(([t, sub, tag], i) => h('button', { class: `gm-card c${i}`, onclick: () => page.replaceWith(make(i)) }, icon(i), h('span', { class: 'gm-tag' }, tag), h('b', {}, t), h('span', { class: 'gm-sub' }, sub), h('span', { class: 'gm-go' }, L.play + ' →')))));
   return page;
 }
 

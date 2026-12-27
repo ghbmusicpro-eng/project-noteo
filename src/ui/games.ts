@@ -42,7 +42,7 @@ export function gamesScreen(inputs: Inputs, award: (xp: number) => void, rerende
   const L = tr();
   const make = (i: number) => {
     const back = () => page.replaceWith(gamesScreen(inputs, award, rerender));
-    if (i === 5) return chordRunner(inputs, award, rerender);
+    if (i === 5) return chordRunner(inputs, award, back);
     return [noteCrossing, pianoTiles, bubbles, scales, memory][i](inputs, award, back);
   };
   if (start !== undefined) return make(start);

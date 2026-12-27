@@ -100,7 +100,7 @@ export function levelsScreen(award: (xp: number) => void, rerender: () => void, 
   });
   const E = xr();
   const page = h('div', { class: 'page lv' }, h('h2', {}, L.title), h('p', { class: 'dim' }, L.intro), map);
-  if (inputs) page.append(h('h3', {}, E.games), h('button', { class: 'lv-game-card', onclick: () => page.replaceWith(chordRunner(inputs, award, rerender)) }, h('b', {}, '🎹 ' + E.run), h('span', {}, E.runSub)));
+  if (inputs) page.append(h('h3', {}, E.games), h('button', { class: 'lv-game-card', onclick: () => page.replaceWith(chordRunner(inputs, award, () => page.replaceWith(levelsScreen(award, rerender, inputs)))) }, h('b', {}, '🎹 ' + E.run), h('span', {}, E.runSub)));
   return page;
 }
 

@@ -8,6 +8,7 @@ import { getLang } from '../i18n/strings';
 import { playNote, audio } from '../io/audio';
 import { sfx } from './sfx';
 import { chordRunner } from './chordrun';
+import { Inputs } from '../io/inputs';
 import { noteCrossing } from './crossing';
 import { pianoTiles } from './pianotiles';
 import { coachScene, miniNoto, type CoachKind } from './coach-scenes';
@@ -15,7 +16,6 @@ import { cheer, sulk } from './coach-lines';
 import { confetti } from './confetti';
 import { gameLevel, reportResult, tierText } from './tiers';
 
-type Inputs = Parameters<typeof chordRunner>[0];
 const G = {
   en: { title: 'Games', intro: 'Short games to train your ear and your theory.', names: ['C', 'D', 'E', 'F', 'G', 'A', 'B'], ints: ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'M6', 'Octave'], g: [['Note Crossing', 'Cross the roads by answering theory questions', 'Intervals · chords · scales · keys'], ['Interval Bubbles', 'Hear two notes, pop the right interval', 'Intervals'], ['Scale Builder', 'Click the notes of the scale in order', 'Scales'], ['Chord Memory', 'Match each chord with its notes', 'Chords'], ['Chord Runner', 'Jump by playing chords', 'Chords']], scales: ['major', 'minor', 'major pentatonic'], how: ['', 'Listen to the two notes (replay them if needed) and pop the bubble naming the distance between them. 60 seconds: go for as many as you can.', 'Click every note of the scale from the root up to the octave, in order. Major: tone-tone-semitone-tone-tone-tone-semitone.', 'Turn two cards: a chord name and its notes. Find all the pairs before you run out of moves.'], build: 'Build', time: 'Time', score: 'Score', moves: 'Moves', listen: '▶ Listen again', play: 'Play', back: 'Back', again: 'Play again', done: 'Well done!', over: 'Time is up!', next: 'Next scale' },
   fr: { title: 'Jeux', intro: 'Des petits jeux pour entraîner ton oreille et ta théorie.', names: ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ints: ['2de m', '2de M', '3ce m', '3ce M', '4te j', '5te j', '6te M', 'Octave'], g: [['Traversée des notes', 'Traverse les routes en répondant à des questions de théorie', 'Intervalles · accords · gammes · armures'], ['Bulles d’intervalles', 'Écoute deux notes, éclate le bon intervalle', 'Intervalles'], ['Construis la gamme', 'Clique les notes de la gamme dans l’ordre', 'Gammes'], ['Mémo d’accords', 'Associe chaque accord à ses notes', 'Accords'], ['Chord Runner', 'Saute en jouant des accords', 'Accords']], scales: ['majeure', 'mineure', 'pentatonique majeure'], how: ['', 'Écoute les deux notes (réécoute si besoin) et éclate la bulle qui nomme l’écart entre elles. 60 secondes : un maximum de bonnes réponses.', 'Clique chaque note de la gamme, de la tonique jusqu’à l’octave, dans l’ordre. Majeure : ton-ton-demi-ton-ton-ton-ton-demi-ton.', 'Retourne deux cartes : un nom d’accord et ses notes. Trouve toutes les paires avant la fin des coups.'], build: 'Construis', time: 'Temps', score: 'Score', moves: 'Coups', listen: '▶ Réécouter', play: 'Jouer', back: 'Retour', again: 'Rejouer', done: 'Bravo !', over: 'Temps écoulé !', next: 'Gamme suivante' },

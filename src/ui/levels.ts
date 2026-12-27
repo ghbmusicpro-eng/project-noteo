@@ -92,7 +92,7 @@ const OFFSET = ['8%', '18%', '28%', '38%', '48%', '56%', '64%', '72%', '80%', '8
 export const levelStars = (): number[] => {
   try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
 };
-export const levelInfo = () => ({ lv: tr().lv, tiers: tr().tiers, locked: tr().locked });
+export const levelInfo = () => tr().lv.map((t) => ({ title: t }));
 
 export function levelsScreen(award: (xp: number) => void, rerender: () => void, inputs?: Inputs): HTMLElement {
   const L = tr(), stars = load();

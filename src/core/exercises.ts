@@ -31,11 +31,24 @@ const ex = (id: string, title: Exercise['title'], notes: number[][]): Exercise =
 export function exerciseToPiece(exr: Exercise): import('./types').Piece {
   let t = 0;
   const notes = exr.notes.flatMap((group) => {
-    const row = group.map((midi) => ({ midi, time: t, duration: 1, staff: (midi < 60 ? 2 : 1) as 1 | 2 }));
+    const row = group.map((midi) => ({ midi, start: t, dur: 1, staff: (midi < 60 ? 2 : 1) as 1 | 2, id: notes.length + notes.length /* unique id per note */ }));
     t += 1;
     return row;
   });
-  return { id: `ex:${exr.id}`, title: exr.title[1], notes, musicXml: undefined } as import('./types').Piece;
+  return {
+    id: `ex:${exr.id}`,
+    title: exr.title[1],
+    composer: '',
+    source: 'builtin',
+    notes,
+    measures: [{ index: 0, number: '1', start: 0, length: t, timeSig: [4, 4] }],
+    bpm: 60,
+    keyFifths: 0,
+    mode: 'major',
+    timeSig: [4, 4],
+    musicXml: undefined,
+    schemaVersion: 3
+  };
 }
 
 export const EXERCISES: Exercise[] = [

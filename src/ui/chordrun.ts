@@ -6,7 +6,7 @@
 import { h } from './dom';
 import { getLang } from '../i18n/strings';
 import { sfx } from './sfx';
-import { drawScene, drawMascot } from './scenery';
+import { drawMascot } from './scenery';
 import { gameLevel, reportResult } from './tiers';
 
 import { Inputs } from '../io/inputs';
@@ -117,7 +117,11 @@ export function chordRunner(inputs: Inputs, award: (xp: number) => void, back: (
       if (jumpT >= 0) { jumpT += dt / 0.7; if (jumpT >= 1) jumpT = -1; }
       flash = Math.max(0, flash - dt);
       // draw: background staff, ground, runner (a note-head character), blocks with chord labels
-      drawScene(ctx, W, H, GROUND, dist);
+      ctx.fillStyle = col.bg; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(21,23,26,.2)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 5; k++) { const y = GROUND - 64 + k * 14; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(21,23,26,.35)';
+      for (let x = -((dist * 0.6) % 160); x < W; x += 160) { ctx.beginPath(); ctx.moveTo(x, GROUND - 64); ctx.lineTo(x, GROUND - 8); ctx.stroke(); }
       if (flash > 0) { ctx.fillStyle = 'rgba(229,72,77,.25)'; ctx.fillRect(0, 0, W, H); }
       const y = GROUND - 26 - (jumpT >= 0 ? Math.sin(jumpT * Math.PI) * 110 : 0), bob = jumpT < 0 ? Math.sin(now / 90) * 2 : 0;
       drawMascot(ctx, RX, y + bob, 20, flash > 0);

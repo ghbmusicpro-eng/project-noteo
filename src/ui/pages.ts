@@ -1,13 +1,14 @@
-/** The pages around the games: the path of worlds, the player's progress, the first visit and the settings in folded menus. */
+/** The pages around the games: the days in a row, the player's progress, the first visit and the settings in folded menus. */
 import './pages.css';
 import { h } from './dom';
-import { WORLDS, PER_WORLD, LAST, levelAt, loadProgress, type Level } from '../core/worlds';
+import { WORLDS, PER_WORLD, LAST, loadProgress, type Level } from '../core/worlds';
 import { EXERCISES } from '../core/exercises';
 import { exerciseTitle } from './tiers';
 import { songTitle } from './games';
 import type { GameId } from '../core/journey';
 import { tipTitle } from './tips';
 import { avatarPicker } from './avatars';
+import { navIcon } from './nav-icons';
 import { checkBar, noto, slider } from './play';
 import { say } from './stave';
 
@@ -20,61 +21,26 @@ const TOPICS: Partial<Record<GameId, [string, string, string]>> = {
   chords: ['Name the chord', 'Reconnaître les accords', 'Reconocer los acordes'], build: ['Build the chord', 'Construire les accords', 'Construir los acordes'], inversions: ['Name the inversion', 'Reconnaître les renversements', 'Reconocer las inversiones'], progressions: ['Guess the next chord', 'Deviner l’accord', 'Adivinar el acorde'],
 };
 export const levelTitle = (l: Level): string => (l.kind === 'tip' ? tipTitle(l.tip) : l.kind === 'lesson' ? say(...TOPICS[l.games[0]]!) : l.kind === 'song' ? songTitle(l.game, l.level) : l.kind === 'note' ? say('Which note is this?', 'Quelle est cette note ?', '¿Qué nota es?') : l.kind === 'score' ? say('Import your score', 'Importe ta partition', 'Importa tu partitura') : exerciseTitle(EXERCISES.find((e) => e.id === l.ex)!));
-const levelKind = (l: Level): string => (l.kind === 'tip' ? say('Noto’s trick', 'Le truc de Noto', 'El truco de Noto') : l.kind === 'song' || l.kind === 'exercise' ? (l.kind === 'song' && l.game === 'fall' ? say('Note rain', 'Pluie de notes', 'Lluvia de notas') : say('To play on the piano', 'À jouer au piano', 'Para tocar al piano')) : say('Lesson', 'Leçon', 'Lección'));
-const worldTitle = (w: number) => (w < WORLDS.length ? say(...WORLDS[w].title) : say('Endless mode', 'Mode infini', 'Modo infinito'));
-const SHIFT = [0, 48, 72, 48, 0, -48, -72, -48];
-
-/** Home: the path, one circle per lesson. A tap opens a bubble with the name of the lesson and its button. */
-export function worldsPage(o: { open?: boolean; onLevel: (n: number) => void; onJump: (world: number) => void; onScores?: () => void }): HTMLElement {
-  const at = loadProgress().at, page = h('div', { class: 'wd' });
-  let bubble: HTMLElement | null = null, shownFor = -1;
-  const close = () => { bubble?.remove(); bubble = null; shownFor = -1; };
-  page.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.wd-node,.wd-pop')) close(); });
-  const show = (n: number, l: Level, state: string, step: HTMLElement, shift: number) => {
-    if (shownFor === n) return close();
-    close(); shownFor = n;
-    const free = state !== 'locked' || o.open;
-    bubble = h('div', { class: `wd-pop ${free ? '' : 'locked'}`, style: { marginLeft: `${-shift}px`, '--tip': `${shift}px` } }, h('b', {}, levelTitle(l)), h('span', {}, free ? `${levelKind(l)} · ${say('level', 'niveau', 'nivel')} ${n + 1}` : say('Finish the lessons before this one to open it.', 'Termine les leçons d’avant pour ouvrir celle-ci.', 'Termina las lecciones anteriores para abrir esta.')),
-      h('button', { disabled: !free, onclick: () => o.onLevel(n) }, !free ? say('Locked', 'Verrouillé', 'Bloqueado') : state === 'done' ? say('Do it again', 'Refaire', 'Repetir') : `${say('Start', 'Commencer', 'Empezar')} +${l.kind === 'tip' ? 10 : 15} XP`));
-    step.append(bubble);
-    bubble.scrollIntoView({ block: 'nearest' });
-  };
-  if (o.onScores) page.append(h('button', { class: 'wd-jump', onclick: o.onScores }, say('My scores', 'Mes partitions', 'Mis partituras')));
-  const worlds = at >= LAST ? WORLDS.length + 1 : WORLDS.length;
-  for (let w = 0; w < worlds; w++) {
-    const endless = w === WORLDS.length, first = endless ? LAST + Math.floor((at - LAST) / PER_WORLD) * PER_WORLD : w * PER_WORLD, locked = at < first;
-    const box = h('section', { class: `wd-world${locked ? ' locked' : ''}`, style: { '--wc': COLORS[w % COLORS.length] } });
-    box.append(h('header', {}, h('div', {}, h('small', {}, endless ? '∞' : `${say('World', 'Monde', 'Mundo')} ${w + 1}`), h('b', {}, worldTitle(w))),
-      locked ? h('button', { class: 'wd-jump', onclick: () => o.onJump(w) }, say('Jump here', 'Sauter ici', 'Saltar aquí')) : h('span', {}, `${Math.max(0, Math.min(PER_WORLD, at - first))} / ${PER_WORLD}`)));
-    if (!locked || o.open || at >= first - PER_WORLD) {
-      const list = h('div', { class: 'wd-list' });
-      for (let i = 0; i < PER_WORLD; i++) {
-        const n = first + i, l = levelAt(n), state = n < at ? 'done' : n === at ? 'current' : 'locked', boss = i === PER_WORLD - 1, shift = SHIFT[i % SHIFT.length];
-        const icon = boss ? 'i-trophy' : l.kind === 'tip' ? 'noto-g' : l.kind === 'score' ? 'i-upload' : l.kind === 'song' || l.kind === 'exercise' ? 'i-note' : 'star-g';
-        const step: HTMLElement = h('div', { class: `wd-step ${state}`, style: { marginLeft: `${shift * 2}px` } }, state === 'current' ? h('div', { class: 'wd-start' }, say('Start', 'Commencer', 'Empezar')) : '',
-          h('button', { class: `wd-node ${state} ${l.kind}${boss ? ' boss' : ''}`, 'aria-label': `${n + 1}. ${levelTitle(l)}`, onclick: () => show(n, l, state, step, shift) }, img(icon, l.kind === 'tip' ? 56 : 38)), state === 'current' && l.kind !== 'tip' ? noto('mascot-wave', 84) : '');
-        list.append(step);
-      }
-      box.append(list);
-    }
-    page.append(box);
-  }
-  requestAnimationFrame(() => { if (at) page.querySelector('.wd-step.current')?.scrollIntoView({ block: 'center' }); });
-  return page;
-}
+export const levelKind = (l: Level): string => (l.kind === 'tip' ? say('Noto’s trick', 'Le truc de Noto', 'El truco de Noto') : l.kind === 'song' || l.kind === 'exercise' ? (l.kind === 'song' && l.game === 'fall' ? say('Note rain', 'Pluie de notes', 'Lluvia de notas') : say('To play on the piano', 'À jouer au piano', 'Para tocar al piano')) : say('Lesson', 'Leçon', 'Lección'));
+export const worldTitle = (w: number) => (w < WORLDS.length ? say(...WORLDS[w].title) : say('Endless mode', 'Mode infini', 'Modo infinito'));
 
 const lastDays = (daily: Record<string, number>) => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return { xp: daily[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`] ?? 0, day: d.toLocaleDateString(say('en', 'fr', 'es'), { weekday: 'narrow' }) }; });
-/** After the first lesson of the day: the flame, the number of days in a row and the week. */
+/** The days in a row on a calendar sheet, with Noto beside it. */
+const calendar = (n: number): string => `<svg viewBox="0 0 176 172" width="176" height="172" aria-hidden="true"><ellipse cx="88" cy="164" rx="74" ry="7" fill="#1F1B2E" opacity=".12"/><rect x="14" y="22" width="148" height="138" rx="22" fill="#D9D4EA"/><rect x="14" y="16" width="148" height="138" rx="22" fill="#fff"/><path d="M14 58V38a22 22 0 0 1 22-22h104a22 22 0 0 1 22 22v20z" fill="#FF9A1F"/><path d="M14 58h148v6H14z" fill="#D9790A"/><rect x="14" y="16" width="148" height="138" rx="22" fill="none" stroke="#1F1B2E" stroke-width="4"/><path d="M52 6v24M124 6v24" stroke="#1F1B2E" stroke-width="10" stroke-linecap="round"/><path d="M52 8v20M124 8v20" stroke="#fff" stroke-width="4" stroke-linecap="round"/><text x="88" y="${n > 99 ? 128 : 134}" font-size="${n > 99 ? 56 : 74}" font-weight="900" text-anchor="middle" fill="#1F1B2E">${n}</text></svg>`;
+/** After the first lesson of the day: the number of days in a row, and the week as a line of music (a day played is a note, a day without piano a rest). */
 export function streakPage(streak: number, daily: Record<string, number>, next: () => void): HTMLElement {
-  return h('div', { class: 'tl pl' }, h('div', { class: 'tl-mid pl-stage' }, h('div', { class: 'pl-end' }, img('flame-g', 128), h('strong', { class: 'st-n' }, String(streak)), h('h2', {}, say(streak > 1 ? 'days in a row!' : 'day in a row!', streak > 1 ? 'jours d’affilée !' : 'premier jour !', streak > 1 ? '¡días seguidos!' : '¡primer día!')),
-    h('div', { class: 'st-week' }, ...lastDays(daily).map((d) => h('div', { class: d.xp ? 'on' : '' }, h('small', {}, d.day), h('i', {}, d.xp ? '✓' : '')))), h('p', { class: 'pl-sub' }, say('Come back tomorrow to keep your streak.', 'Reviens demain pour garder ta série.', 'Vuelve mañana para mantener tu racha.')))),
+  const sheet = h('div', { class: 'st-cal' }), week = h('div', { class: 'st-week' }), X = (i: number) => 24 + i * 44, count = Math.max(1, streak);
+  sheet.innerHTML = calendar(count); sheet.append(noto('mascot-happy', 84));
+  week.innerHTML = `<svg viewBox="0 0 316 106" role="img" aria-label="${lastDays(daily).filter((d) => d.xp).length} / 7"><path d="M4 52H312" stroke="#A79FC4" stroke-width="2"/><path d="M312 30V74" stroke="#1F1B2E" stroke-width="3"/>${lastDays(daily).map((d, i) => `${d.xp ? `<path d="M${X(i) + 9} 49V10" stroke="${i === 6 ? '#D9790A' : '#1F1B2E'}" stroke-width="2.6"/><text x="${X(i) - 9.5}" y="52" font-family="Bravura" font-size="64" fill="${i === 6 ? '#D9790A' : '#1F1B2E'}">&#xE0A4;</text>` : `<text x="${X(i) - 8}" y="52" font-family="Bravura" font-size="54" fill="#A9A3C0">&#xE4E5;</text>`}<text x="${X(i)}" y="99" font-size="16" font-weight="900" text-anchor="middle" fill="${d.xp ? '#1F1B2E' : '#7C76A0'}">${d.day}</text>`).join('')}</svg>`;
+  return h('div', { class: 'tl pl' }, h('div', { class: 'tl-mid pl-stage' }, h('div', { class: 'pl-end' }, sheet, h('h2', { class: 'st-t' }, count > 1 ? say(`${count} days in a row!`, `${count} jours de suite !`, `¡${count} días seguidos!`) : say('First day!', 'Premier jour !', '¡Primer día!')),
+    week, h('p', { class: 'pl-sub' }, say('A day played, a note. A day without piano, a rest.', 'Un jour joué, une note. Un jour sans piano, un silence.', 'Un día tocado, una nota. Un día sin piano, un silencio.')))),
   h('div', { class: 'pl-foot' }, checkBar(h('button', { class: 'pl-go', onclick: next }, say('Continue', 'Continuer', 'Continuar')))));
 }
 
 export function progressPage(o: { name: string; avatar: Element; streak: number; best: number; xp: number; daily: Record<string, number> }): HTMLElement {
-  const at = loadProgress().at, tile = (icon: string, value: string, label: string) => h('div', { class: 'pg-tile' }, img(icon, 30), h('b', {}, value), h('span', {}, label)), days = lastDays(o.daily), most = Math.max(30, ...days.map((d) => d.xp));
-  return h('div', { class: 'pg' }, h('div', { class: 'pg-me' }, o.avatar, h('div', {}, h('h2', {}, o.name), h('span', {}, `${say('Level', 'Niveau', 'Nivel')} ${at + 1} · ${worldTitle(Math.floor(Math.min(at, LAST) / PER_WORLD))}`))),
-    h('div', { class: 'pg-tiles' }, tile('flame-g', String(o.streak), say(`days in a row, best ${o.best}`, `jours de suite, record ${o.best}`, `días seguidos, récord ${o.best}`)), tile('star-g', String(at), say('levels passed', 'niveaux réussis', 'niveles superados')), tile('gem-g', String(o.xp), 'XP')),
+  const at = loadProgress().at, tile = (icon: Element, value: string, label: string) => h('div', { class: 'pg-tile' }, icon, h('b', {}, value), h('span', {}, label)), days = lastDays(o.daily), most = Math.max(30, ...days.map((d) => d.xp));
+  return h('div', { class: 'pg' }, h('div', { class: 'pg-me' }, o.avatar, h('div', {}, h('h2', {}, o.name), h('span', {}, at >= LAST ? worldTitle(WORLDS.length) : `${say('World', 'Monde', 'Mundo')} ${Math.floor(at / PER_WORLD) + 1}, ${say('level', 'niveau', 'nivel')} ${(at % PER_WORLD) + 1} : ${worldTitle(Math.floor(at / PER_WORLD))}`))),
+    h('div', { class: 'pg-tiles' }, tile(navIcon('days'), String(o.streak), say(`days in a row, best ${o.best}`, `jours de suite, record ${o.best}`, `días seguidos, récord ${o.best}`)), tile(img('star-g', 30), String(at), say('levels passed', 'niveaux réussis', 'niveles superados')), tile(navIcon('notes'), String(o.xp), 'XP')),
     h('section', { class: 'pg-card' }, h('h3', {}, say('This week', 'Cette semaine', 'Esta semana')), h('div', { class: 'pg-week' }, ...days.map((d) => h('div', {}, h('small', {}, d.xp ? String(d.xp) : ''), h('i', { style: { height: `${6 + (d.xp / most) * 84}px` }, class: d.xp ? 'on' : '' }), h('span', {}, d.day))))),
     h('section', { class: 'pg-card' }, h('h3', {}, say('Your worlds', 'Tes mondes', 'Tus mundos')), ...WORLDS.map((_, w) => { const n = Math.max(0, Math.min(PER_WORLD, at - w * PER_WORLD)); return h('div', { class: 'pg-world', style: { '--wc': COLORS[w] } }, h('span', {}, `${w + 1}. ${worldTitle(w)}`), h('b', {}, n === PER_WORLD ? '✓' : `${n}/${PER_WORLD}`), h('div', { class: 'pg-bar' }, h('i', { style: { width: `${(n / PER_WORLD) * 100}%` } }))); })));
 }

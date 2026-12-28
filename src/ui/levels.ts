@@ -5,6 +5,8 @@
  * "1, 2, 3, 4" count-in. Text and note names follow the app language (C D E… in English,
  * Do Ré Mi… in French and Spanish). Progress is kept in localStorage.
  */
+import { say } from './stave';
+import { navIcon } from './nav-icons';
 import { h } from './dom';
 import { playNote, click, audio } from '../io/audio';
 import { getLang } from '../i18n/strings';
@@ -150,7 +152,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
         fb.append(h('button', { class: 'primary', onclick: () => { i++; render(); } }, i === qs.length - 1 ? L.result : L.cont));
       } }, o));
     }
-    root.replaceChildren(h('div', { class: 'lv-head' }, h('button', { onclick: () => { stopAll(); rerender(); }, 'aria-label': L.quit }, '✕'), bar, h('span', { class: 'chip' }, `🔥 ×${combo}`), h('span', { class: 'chip' }, `+${xp} XP`)),
+    root.replaceChildren(h('div', { class: 'lv-head' }, h('button', { onclick: () => { stopAll(); rerender(); }, 'aria-label': L.quit }, '✕'), bar, h('span', { class: 'chip lv-combo', title: say('right in a row', 'justes d’affilée', 'aciertos seguidos') }, navIcon('notes'), `×${combo}`), h('span', { class: 'chip' }, `+${xp} XP`)),
       h('p', { class: 'dim' }, `${L.lv[li]} · ${fill(L.question, { i: i + 1, n: qs.length })}`), card, hint, opts, fb);
     if (q.play) listen(q, counter);
   };

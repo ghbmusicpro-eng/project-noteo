@@ -33,7 +33,8 @@ import { tilesGame } from './tiles';
 import { openTip } from './tips';
 import type { GameCtx } from './play';
 import { say } from './stave';
-import { ageBar, closeMenus, menu, progressPage, streakPage, welcomePage, worldsPage, type AgeBand } from './pages';
+import { ageBar, closeMenus, menu, progressPage, streakPage, welcomePage, type AgeBand } from './pages';
+import { worldsPage } from './worldmap';
 import { askList, eased, finishLevel, LAST, levelAt, loadProgress, noteAnswer, PER_WORLD, resetWorlds, startFrom } from '../core/worlds';
 import { gamesScreen, openGame, openLesson } from './games';
 import { addDailyXp, dailyXp, importSheet } from './home';
@@ -167,11 +168,12 @@ export class App {
     this.shown = active;
     const gear = h('button', { class: 'gear' + (active === 'settings' ? ' on' : ''), 'aria-label': say('Settings', 'Réglages', 'Ajustes'), onclick: () => { closeMenus(); void this.settingsScreen(); } });
     gear.innerHTML = '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M10.4 2.8h3.2l.5 2.6 1.9.8 2.2-1.5 2.2 2.2-1.5 2.2.8 1.9 2.6.5v3.2l-2.6.5-.8 1.9 1.5 2.2-2.2 2.2-2.2-1.5-1.9.8-.5 2.6h-3.2l-.5-2.6-1.9-.8-2.2 1.5-2.2-2.2 1.5-2.2-.8-1.9-2.6-.5v-3.2l2.6-.5.8-1.9L3.6 6.9l2.2-2.2L8 6.2l1.9-.8z" transform="translate(1.1 1.1) scale(.91)"/></svg>';
+    const streak = liveStreak(this.profile, today());
     const nav = h('header', { class: 'top nv' },
       h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './noteo/noto-g.svg', alt: '' }), h('span', {}, 'note', h('span', { style: { color: 'var(--orange)' } }, 'o'))),
       h('nav', {}, ...this.navTabs(active).map(({ icon, label, on, open }) => h('button', { class: on ? 'on' : '', 'aria-current': on ? 'page' : 'false', onclick: open }, navIcon(icon), h('span', {}, label)))),
-      h('span', { class: 'nv-pill' + (this.profile.lastDay === today() ? '' : ' off'), title: say('Days in a row', 'Jours d’affilée', 'Días seguidos') }, h('img', { src: './noteo/flame-g.svg', alt: say('Days in a row', 'Jours d’affilée', 'Días seguidos') }), String(liveStreak(this.profile, today()))),
-      h('span', { class: 'nv-pill', title: 'XP' }, h('img', { src: './noteo/gem-g.svg', alt: 'XP' }), String(this.profile.xp)), gear);
+      h('span', { class: 'nv-pill days' + (this.profile.lastDay === today() ? '' : ' off'), title: say('Days in a row', 'Jours d’affilée', 'Días seguidos') }, navIcon('days'), String(streak), h('span', {}, streak === 1 || (!streak && getLang() === 'fr') ? say('day', 'jour', 'día') : say('days', 'jours', 'días'))),
+      h('span', { class: 'nv-pill', title: 'XP', 'aria-label': `${this.profile.xp} XP` }, navIcon('notes'), String(this.profile.xp)), gear);
     this.updateStatus();
     this.root.append(nav, h('main', {}, body));
   }

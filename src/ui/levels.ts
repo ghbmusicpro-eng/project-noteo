@@ -14,6 +14,7 @@ import { coachScene, type CoachKind } from './coach-scenes';
 import { cheer, sulk, hintSaid, hintLabel, noHints, MAX_HINTS } from './coach-lines';
 import { confetti } from './confetti';
 import { reportResult } from './tiers';
+import { ledgerLines } from './stave';
 
 const KEY = 'noteo.levelStars.v2';
 const load = (): number[] => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
@@ -42,11 +43,13 @@ const rnd = (n: number) => Math.floor(Math.random() * n);
 const shuffle = <X>(a: X[]) => a.sort(() => Math.random() - 0.5);
 const pick4 = (answer: string, pool: string[]) => shuffle([answer, ...shuffle(pool.filter((x) => x !== answer)).slice(0, 3)]);
 
+/** The note is written like in Piano Tiles (see tiles.ts): Bravura head, ledger lines and stem of a printed score. */
 function staffNote(step: number): HTMLElement {
-  const y = 112 - step * 8, up = step < 4;
-  const ledger = step <= -2 ? '<line x1="244" y1="128" x2="296" y2="128" stroke="#1e1b2e" stroke-width="1.6"/>' : '';
+  const G = 16, x = 270, y = 112 - step * (G / 2), half = 0.59 * G, up = step < 4, sx = up ? x + half - 1 : x - half + 1;
+  const tip = up ? Math.min(y - 3.5 * G, 80) : Math.max(y + 3.5 * G, 80), ink = '#1e1b2e';
+  const ledger = ledgerLines(step).map((p) => `<path d="M${x - half - G * 0.42} ${112 - p * (G / 2)}H${x + half + G * 0.42}" stroke="${ink}" stroke-width="2.6"/>`).join('');
   const box = h('div', { class: 'lv-staff' });
-  box.innerHTML = `<svg viewBox="0 0 520 160" role="img" aria-label="note"><g stroke="#1e1b2e" stroke-width="1.6">${[48, 64, 80, 96, 112].map((v) => `<line x1="20" y1="${v}" x2="500" y2="${v}"/>`).join('')}</g><text x="30" y="112" font-family="Bravura,serif" font-size="64" fill="#1e1b2e">&#xE050;</text>${ledger}<ellipse cx="270" cy="${y}" rx="12" ry="8.6" fill="#1e1b2e" transform="rotate(-20 270 ${y})"/><line x1="${up ? 281 : 259}" y1="${y}" x2="${up ? 281 : 259}" y2="${up ? y - 54 : y + 54}" stroke="#1e1b2e" stroke-width="2.2"/></svg>`;
+  box.innerHTML = `<svg viewBox="0 0 520 160" role="img" aria-label="note"><g stroke="${ink}" stroke-width="1.6">${[48, 64, 80, 96, 112].map((v) => `<line x1="20" y1="${v}" x2="500" y2="${v}"/>`).join('')}</g><g font-family="Bravura,serif" font-size="64" fill="${ink}"><text x="30" y="96">&#xE050;</text>${ledger}<text x="${x - half}" y="${y}">&#xE0A4;</text></g><path d="M${sx} ${y}V${tip}" stroke="${ink}" stroke-width="2"/></svg>`;
   return box;
 }
 const RHYTHMS: Record<string, number[]> = { '♩ ♩ ♩ ♩': [0, 1, 2, 3], '♩ ♫ ♩ ♩': [0, 1, 1.5, 2, 3], '♫ ♫ ♩ ♩': [0, 0.5, 1, 1.5, 2, 3], '𝅗𝅥 ♩ ♩': [0, 2, 3] };
@@ -83,7 +86,8 @@ export function levelsScreen(award: (xp: number) => void, rerender: () => void, 
   return page;
 }
 
-function play(li: number, award: (xp: number) => void, rerender: () => void, chain = true): HTMLElement {
+/** onEnd: told once per try whether the level is passed (used by the path of worlds). */
+function play(li: number, award: (xp: number) => void, rerender: () => void, chain = true, onEnd?: (won: boolean) => void): HTMLElement {
   const L = tr(), qs = MAKE[li]();
   let i = 0, right = 0, combo = 0, best = 0, xp = 0, hintsLeft = MAX_HINTS;
   const root = h('div', { class: 'lv-game' });
@@ -157,6 +161,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
     if (pass) { sfx('level-passed'); confetti(); }
     award(xp + bonus);
     reportResult(pass);
+    onEnd?.(pass);
     const next = pass && chain && li + 1 < MAKE.length;
     root.replaceChildren(h('div', { class: 'lv-end' },
       h('div', { class: 'lv-stars' }, '★'.repeat(st) + '☆'.repeat(3 - st)),
@@ -169,7 +174,7 @@ function play(li: number, award: (xp: number) => void, rerender: () => void, cha
           ? h('button', { class: 'primary big', onclick: () => root.replaceWith(play(li + 1, award, rerender)) }, L.nextLevel)
           : h('button', { class: 'primary big', onclick: rerender }, L.back),
         next ? h('button', { onclick: rerender }, L.back) : null,
-        h('button', { onclick: () => root.replaceWith(play(li, award, rerender, chain)) }, L.replay))));
+        h('button', { onclick: () => root.replaceWith(play(li, award, rerender, chain, onEnd)) }, L.replay))));
   };
   render();
   return root;

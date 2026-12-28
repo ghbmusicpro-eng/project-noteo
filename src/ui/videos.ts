@@ -45,7 +45,7 @@ const buildPlayer = (VIDEO_SRC: string, title: string) => {
   const player = h('div', { class: 'vid-player' }, video, bar);
   const thumb = h('div', { class: 'vid-thumb', 'aria-hidden': 'true' }, h('video', { src: VIDEO_SRC, preload: 'metadata', muted: true, playsinline: true }));
   const stop = () => { video.pause(); player.classList.remove('vid-expanded'); menu.setAttribute('aria-expanded', 'false'); };
-  const open = h('button', { class: 'vid-ready', type: 'button' }, '▶ Play');
+  const open = h('button', { class: 'vid-ready', type: 'button' }, { en: '▶ Play', fr: '▶ Regarder', es: '▶ Ver' }[getLang() as 'en' | 'fr' | 'es'] ?? '▶ Play');
   const status = h('span', { role: 'status', class: 'dim' });
   thumb.querySelector('video')?.addEventListener('loadedmetadata', (e) => { (e.currentTarget as HTMLVideoElement).currentTime = THUMB_AT; }, { once: true });
   open.addEventListener('click', () => {

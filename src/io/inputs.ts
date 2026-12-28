@@ -1,3 +1,4 @@
+import { soundSession } from './audio';
 import { NoteTracker, detectPitch, rms } from '../core/pitch';
 import { detectChord, estimateTuning, identifyChord, looksLikeSpeech, type ChordTone } from '../core/chords';
 
@@ -124,6 +125,7 @@ export class Inputs {
   }
 
   async startMic() {
+    soundSession('play-and-record');
     try {
       this.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(this.micDeviceId ? { deviceId: { exact: this.micDeviceId } } : {}) } });
       this.micError = '';
@@ -171,6 +173,7 @@ export class Inputs {
   }
 
   private stopMic() {
+    if (this.micStream) soundSession('playback');
     cancelAnimationFrame(this.micRaf);
     this.releaseAll();
     this.micStream?.getTracks().forEach((t) => t.stop());

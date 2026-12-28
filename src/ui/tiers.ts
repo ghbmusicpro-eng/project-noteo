@@ -9,7 +9,7 @@ export const TIERS: Tier[] = ['beginner', 'intermediate', 'pro'];
 const KEY = 'noteo.tier.v1';
 const START: Record<Tier, number> = { beginner: 1, intermediate: 3, pro: 5 };
 const FAILS_BEFORE_OFFER = 5;
-interface State { tier: Tier; fails: number; games: Record<number, { level: number; wins: number }> }
+interface State { tier: Tier; fails: number; games: Record<string, { level: number; wins: number }> }
 
 const TEXT = {
   en: { yours: 'Your difficulty', level: 'Level', tiers: { beginner: 'Beginner', intermediate: 'Intermediate', pro: 'Professional' }, desc: { beginner: 'I have never played the piano', intermediate: 'I know a few notes and play a little', pro: 'I already play and want to progress' }, groups: { D: 'Beginner', I: 'Intermediate', P: 'Professional', M: 'Master' }, offer: 'Five misses in a row. Do you want something easier?', lit: 'Play the lit keys.', read: 'Read the note names and play them. The keys light up after a mistake.', errors: 'Wrong notes', won: 'Well done!', lost: 'Almost! Try again.', retry: 'Try again' },
@@ -34,18 +34,19 @@ export function setTier(tier: Tier) {
   if (load().tier !== tier) save({ tier, fails: 0, games: {} });
 }
 export const resetDifficulty = () => save({ tier: 'beginner', fails: 0, games: {} });
-export function gameLevel(game: number): number {
+export function gameLevel(game: number | string): number {
   const s = load();
-  return Math.min(6, Math.max(1, Math.round(s.games[game]?.level || START[s.tier])));
+  const level = Math.max(1, Math.round(s.games[game]?.level || START[s.tier]));
+  return typeof game === 'number' ? Math.min(6, level) : level; // the games of the path have endless levels
 }
 
 /** Records a success or a failure; two wins raise a game by one level. */
-export function reportResult(won: boolean, game?: number) {
+export function reportResult(won: boolean, game?: number | string) {
   const s = load();
   if (game !== undefined) {
     const g = s.games[game] ?? { level: START[s.tier], wins: 0 };
     g.wins = won ? g.wins + 1 : 0;
-    if (g.wins >= 2 && g.level < 6) { g.level++; g.wins = 0; }
+    if (typeof game === 'string' ? won : g.wins >= 2 && g.level < 6) { g.level++; g.wins = 0; }
     s.games[game] = g;
   }
   s.fails = won ? 0 : s.fails + 1;

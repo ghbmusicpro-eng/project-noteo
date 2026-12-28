@@ -29,8 +29,14 @@ export class Sampler {
   private voices: Voice[] = [];
   private pedalDown = false;
   loading = false;
+  /** The samples could not be read: only then does the app fall back to its synth (see playNote). */
+  failed = false;
+  private waiting: { f: () => void; t: number }[] = [];
 
-  get ready() { return !!this.current && !this.loading; }
+  get ready() { return !!this.current; }
+  /** Runs now, or as soon as the first samples are there. Too old by then, a note is dropped. */
+  whenReady(f: () => void) { if (this.ready) f(); else this.waiting.push({ f, t: performance.now() }); }
+  private flush() { const now = performance.now(); this.waiting.splice(0).forEach((w) => { if (now - w.t < 4000) w.f(); }); }
 
   async catalog(): Promise<InstrumentInfo[]> {
     if (!this.manifest) {
@@ -41,14 +47,16 @@ export class Sampler {
     return Object.values(this.manifest);
   }
 
-  /** Loads and decodes every sample of an instrument. Resolves when playable. */
+  /** Loads and decodes every sample of an instrument: first the middle of the keyboard at a medium loudness, so that it is playable at once, then the rest. */
   async load(id: string, onProgress?: (done: number, total: number) => void): Promise<void> {
     await this.catalog();
     const inst = this.manifest![id];
     if (!inst) throw new Error('Unknown instrument ' + id);
     this.loading = true;
     try {
-      const files = [...new Set(inst.layers.flatMap((l) => l.samples.map((s) => s.file)))];
+      const middle = [...inst.layers].sort((a, b) => Math.abs(a.vel - 74) - Math.abs(b.vel - 74))[0];
+      const first = middle.samples.filter((s) => s.midi >= 45 && s.midi <= 86).map((s) => s.file);
+      const files = [...new Set([...(first.length ? first : middle.samples.map((s) => s.file)), ...middle.samples.map((s) => s.file), ...inst.layers.flatMap((l) => l.samples.map((s) => s.file))])], enough = first.length || middle.samples.length;
       let done = 0;
       const ctx = audio();
       let next = 0;
@@ -57,18 +65,19 @@ export class Sampler {
           const f = files[next++];
           if (!this.buffers.has(f)) this.buffers.set(f, await ctx.decodeAudioData(await xhrBuffer('./instruments/' + f)));
           onProgress?.(++done, files.length);
+          if (done >= enough && this.current !== inst && files.slice(0, enough).every((x) => this.buffers.has(x))) { this.current = inst; this.flush(); }
         }
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
-      this.current = inst;
-    } finally { this.loading = false; }
+      this.current = inst; this.failed = false;
+    } catch (e) { if (!this.current) this.failed = true; throw e; } finally { this.loading = false; this.flush(); }
   }
 
   unload() { this.current = null; this.allOff(); }
 
-  private nearest(layer: Layer, midi: number): SampleRef {
-    let best = layer.samples[0];
-    for (const s of layer.samples) if (Math.abs(s.midi - midi) < Math.abs(best.midi - midi)) best = s;
+  private nearest(layer: Layer, midi: number): SampleRef | null {
+    let best: SampleRef | null = null;
+    for (const s of layer.samples) if (this.buffers.has(s.file) && (!best || Math.abs(s.midi - midi) < Math.abs(best.midi - midi))) best = s;
     return best;
   }
 
@@ -80,7 +89,8 @@ export class Sampler {
     const t = ctx.currentTime + Math.max(0, when);
     const v = Math.max(1, Math.min(127, Math.round(velocity01 * 127)));
     // neighbouring layers cross-fade (equal power) so the timbre changes smoothly with velocity
-    const L = inst.layers;
+    const L = inst.layers.filter((l) => this.nearest(l, midi));
+    if (!L.length) return;
     let lo = 0;
     while (lo < L.length - 1 && L[lo + 1].vel <= v) lo++;
     const hi = Math.min(L.length - 1, lo + 1);
@@ -93,7 +103,7 @@ export class Sampler {
     g.connect(masterNode());
     const srcs: AudioBufferSourceNode[] = [];
     for (const [layer, w] of mix) {
-      const ref = this.nearest(layer, midi);
+      const ref = this.nearest(layer, midi)!;
       const buf = this.buffers.get(ref.file);
       if (!buf) continue;
       const s = ctx.createBufferSource();

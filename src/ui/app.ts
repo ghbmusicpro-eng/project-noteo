@@ -292,6 +292,14 @@ export class App {
     this.cleanup.push(g.stop);
   }
 
+  /** The age picked by the player. Up to 12, letters are bigger and the names of the notes stay written. */
+  private setAge(age: AgeBand) {
+    const kid = age === '0-12';
+    this.profile = { ...this.profile, age };
+    this.settings = { ...this.settings, mode: kid ? 'kid' : 'adult', showNames: kid || this.settings.showNames };
+    this.applyMode();
+  }
+
   /** Points won. The first ones of the day also add a day to the streak. */
   private award(xp: number) {
     if (xp <= 0) return;
@@ -316,8 +324,8 @@ export class App {
         langs: () => h('div', { class: 'wl-langs' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: l === lang ? 'on' : '', 'aria-label': { en: 'English', fr: 'Français', es: 'Español' }[l], onclick: () => { lang = l; show(); } }, l.toUpperCase()))),
         start: (w) => {
           this.profile = { ...(this.profile.xp ? this.profile : newProfile()), name: w.name.trim() || 'Noto', lang, avatar: w.avatar, age: w.age };
-          this.settings = { ...this.settings, mode: w.kid ? 'kid' : 'adult', showNames: w.kid || this.settings.showNames, onboarded: true };
-          this.applyMode();
+          this.settings = { ...this.settings, onboarded: true };
+          this.setAge(w.age);
           this.save();
           this.home();
         },
@@ -1068,8 +1076,7 @@ export class App {
       menu('profile', say('My profile', 'Mon profil', 'Mi perfil'), this.profile.name,
         h('label', {}, say('First name', 'Prénom', 'Nombre')), h('input', { type: 'text', value: this.profile.name, maxlength: '24', oninput: (e: Event) => { this.profile = { ...this.profile, name: (e.target as HTMLInputElement).value.trim() || 'Noto' }; this.save(); } }),
         h('label', {}, say('Icon', 'Icône', 'Icono')), avatarPicker(this.profile.avatar || 'noto', getLang() as 'en' | 'fr' | 'es', (id) => { this.profile = { ...this.profile, avatar: id }; this.save(); }),
-        h('label', {}, say('Age', 'Âge', 'Edad')), ageBar((this.profile.age ?? '18+') as AgeBand, (a) => { this.profile = { ...this.profile, age: a }; this.save(); }),
-        h('label', {}, t('set.mode')), h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (this.settings.mode === k ? ' on' : ''), onclick: () => { this.settings.mode = k; if (k === 'kid') { this.settings.showNames = true; } this.save(); this.applyMode(); void this.settingsScreen(); } }, t('set.mode.' + k)))),
+        h('label', {}, say('Age', 'Âge', 'Edad')), ageBar((this.profile.age ?? '18+') as AgeBand, (a) => { this.setAge(a); this.save(); }),
         h('label', {}, say('Colour', 'Couleur', 'Color')), h('div', { class: 'row palettes' }, ...PALETTES.map((p) => h('button', { class: 'swatch ' + p + (this.settings.palette === p ? ' on' : ''), title: PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-label': PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-pressed': String(this.settings.palette === p), onclick: () => { this.settings.palette = p; this.save(); this.applyMode(); void this.settingsScreen(); } }, this.settings.palette === p ? '✓' : '')))),
       menu('piano', say('Piano', 'Piano', 'Piano'), kindName, h('label', {}, t('set.input')), h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (this.settings.input === k ? ' on' : ''), onclick: () => { this.settings.input = k; this.save(); void this.inputs.setKind(k, this.settings.midiDeviceId); void this.settingsScreen(); } }, t('in.' + k)))), this.settings.input === 'midi' ? h('div', {}, h('label', {}, t('set.midi')), devSel) : null, this.settings.input === 'mic' ? h('div', {}, h('label', {}, 'Micro / entrée audio'), micSel, h('label', {}, t('set.mic')), h('input', { type: 'range', min: 0.002, max: 0.08, step: 0.002, value: this.settings.micSensitivity, oninput: (e: Event) => { const v = +(e.target as HTMLInputElement).value; this.settings.micSensitivity = v; this.inputs.micSensitivity = v; this.save(); void this.inputs.setKind('mic'); } })) : null, test),
       menu('sound', say('Sound', 'Son', 'Sonido'), say('Instrument, metronome, voice', 'Instrument, métronome, voix', 'Instrumento, metrónomo, voz'), h('label', {}, t('set.instrument')), this.instrumentPills(insts, () => void this.settingsScreen()), toggleCard('metronome', t('set.beat'), this.settings.metronome, (on) => { this.settings.metronome = on; this.save(); }, { on: ONOFF[getLang() as 'en' | 'fr' | 'es'].on, off: ONOFF[getLang() as 'en' | 'fr' | 'es'].off }), h('div', { class: 'metro-sounds' }, this.metroPills()), h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.voice, onchange: (e: Event) => { this.settings.voice = (e.target as HTMLInputElement).checked; setVoiceEnabled(this.settings.voice); this.save(); } }), t('set.voice'))),

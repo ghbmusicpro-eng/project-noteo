@@ -259,7 +259,7 @@ export function openLesson(list: Ask[], ctx: GameCtx): GameView {
   });
 }
 const TITLES: Record<GameId, [string, string, string]> = {
-  fall: ['Piano Tiles', 'Piano Tiles', 'Piano Tiles'], tiles: ['Piano Tiles on the staff', 'Piano Tiles sur la portée', 'Piano Tiles en el pentagrama'], scales: ['Scales', 'Gammes', 'Escalas'], melody: ['Melody and chords', 'Mélodie sur accords', 'Melodía y acordes'], rhythm: ['Rhythm', 'Rythme', 'Ritmo'],
+  fall: ['Note rain', 'Pluie de notes', 'Lluvia de notas'], tiles: ['Notes on the staff', 'Notes sur la portée', 'Notas en el pentagrama'], scales: ['Scales', 'Gammes', 'Escalas'], melody: ['Melody and chords', 'Mélodie sur accords', 'Melodía y acordes'], rhythm: ['Rhythm', 'Rythme', 'Ritmo'],
   dictation: ['Dictation', 'Dictée', 'Dictado'], intervals: ['Intervals', 'Intervalles', 'Intervalos'], chords: ['Chords', 'Accords', 'Acordes'], inversions: ['Inversions', 'Renversements', 'Inversiones'], progressions: ['Chord progressions', 'Progressions d’accords', 'Progresiones'], measure: ['Fill the bar', 'Remplis la mesure', 'Completa el compás'],
   climb: ['Help Noto climb', 'Aide Noto à grimper', 'Ayuda a Noto a subir'], feed: ['Noto is hungry', 'Noto a faim', 'Noto tiene hambre'], repeat: ['Repeat after Noto', 'Répète après Noto', 'Repite con Noto'], pairs: ['Find the pairs', 'Trouve les paires', 'Encuentra las parejas'], build: ['Build the chord', 'Construis l’accord', 'Construye el acorde'], dynamics: ['Loud or soft', 'Doux ou fort', 'Suave o fuerte'],
 };

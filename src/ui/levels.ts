@@ -43,7 +43,7 @@ const rnd = (n: number) => Math.floor(Math.random() * n);
 const shuffle = <X>(a: X[]) => a.sort(() => Math.random() - 0.5);
 const pick4 = (answer: string, pool: string[]) => shuffle([answer, ...shuffle(pool.filter((x) => x !== answer)).slice(0, 3)]);
 
-/** The note is written like in Piano Tiles (see tiles.ts): Bravura head, ledger lines and stem of a printed score. */
+/** The note is written like in the sliding notes game (see tiles.ts): Bravura head, ledger lines and stem of a printed score. */
 function staffNote(step: number): HTMLElement {
   const G = 16, x = 270, y = 112 - step * (G / 2), half = 0.59 * G, up = step < 4, sx = up ? x + half - 1 : x - half + 1;
   const tip = up ? Math.min(y - 3.5 * G, 80) : Math.max(y + 3.5 * G, 80), ink = '#1e1b2e';

@@ -20,7 +20,7 @@ const TOPICS: Partial<Record<GameId, [string, string, string]>> = {
   chords: ['Name the chord', 'Reconnaître les accords', 'Reconocer los acordes'], build: ['Build the chord', 'Construire les accords', 'Construir los acordes'], inversions: ['Name the inversion', 'Reconnaître les renversements', 'Reconocer las inversiones'], progressions: ['Guess the next chord', 'Deviner l’accord', 'Adivinar el acorde'],
 };
 export const levelTitle = (l: Level): string => (l.kind === 'tip' ? tipTitle(l.tip) : l.kind === 'lesson' ? say(...TOPICS[l.games[0]]!) : l.kind === 'song' ? songTitle(l.game, l.level) : l.kind === 'note' ? say('Which note is this?', 'Quelle est cette note ?', '¿Qué nota es?') : l.kind === 'score' ? say('Import your score', 'Importe ta partition', 'Importa tu partitura') : exerciseTitle(EXERCISES.find((e) => e.id === l.ex)!));
-const levelKind = (l: Level): string => (l.kind === 'tip' ? say('Noto’s trick', 'Le truc de Noto', 'El truco de Noto') : l.kind === 'song' || l.kind === 'exercise' ? (l.kind === 'song' && l.game === 'fall' ? 'Piano Tiles' : say('To play on the piano', 'À jouer au piano', 'Para tocar al piano')) : say('Lesson', 'Leçon', 'Lección'));
+const levelKind = (l: Level): string => (l.kind === 'tip' ? say('Noto’s trick', 'Le truc de Noto', 'El truco de Noto') : l.kind === 'song' || l.kind === 'exercise' ? (l.kind === 'song' && l.game === 'fall' ? say('Note rain', 'Pluie de notes', 'Lluvia de notas') : say('To play on the piano', 'À jouer au piano', 'Para tocar al piano')) : say('Lesson', 'Leçon', 'Lección'));
 const worldTitle = (w: number) => (w < WORLDS.length ? say(...WORLDS[w].title) : say('Endless mode', 'Mode infini', 'Modo infinito'));
 const SHIFT = [0, 48, 72, 48, 0, -48, -72, -48];
 
@@ -88,21 +88,18 @@ export function ageBar(value: AgeBand, onPick: (a: AgeBand) => void): HTMLElemen
   return h('div', { class: 'ag' }, word, slider(AGES.map((a) => (a === '0-12' ? '≤ 12' : a === '18+' ? '18 +' : a.replace('-', '–'))), AGES.indexOf(value), say('Your age', 'Ton âge', 'Tu edad'), (i) => { word.textContent = ageName(AGES[i]); onPick(AGES[i]); }));
 }
 
-export interface Welcome { kid: boolean; name: string; avatar: string; age: AgeBand }
-/** First visit: child or grown-up, first name and icon, then the age bar. */
+export interface Welcome { name: string; avatar: string; age: AgeBand }
+/** First visit: first name and icon, then the age bar. */
 export function welcomePage(o: { langs: () => HTMLElement; lang: () => 'en' | 'fr' | 'es'; start: (w: Welcome) => void }): HTMLElement {
-  const w: Welcome = { kid: false, name: '', avatar: 'noto', age: '18+' }, page = h('div', { class: 'wl' });
+  const w: Welcome = { name: '', avatar: 'noto', age: '18+' }, page = h('div', { class: 'wl' });
   let step = 0;
   const draw = () => {
-    const next = (label = say('Continue', 'Continuer', 'Continuar')) => h('button', { class: 'wd-go one', onclick: () => { if (step === 2) o.start(w); else { step++; draw(); } } }, h('b', {}, label));
-    const choice = (kid: boolean, mood: 'mascot-happy' | 'mascot-crown', title: string) => h('button', { class: 'wl-choice', onclick: () => { w.kid = kid; w.age = kid ? '0-12' : '18+'; step = 1; draw(); } }, noto(mood, 104), h('b', {}, title));
-    const dots = h('div', { class: 'wl-dots' }, ...[0, 1, 2].map((i) => h('i', { class: i <= step ? 'on' : '' })));
-    const back = step ? h('button', { class: 'wl-back', 'aria-label': say('Back', 'Retour', 'Volver'), onclick: () => { step--; draw(); } }, img('i-back', 24)) : h('span', {});
+    const next = (label: string) => h('button', { class: 'wd-go', onclick: () => { if (step) o.start(w); else { step = 1; draw(); } } }, h('b', {}, label));
+    const dots = h('div', { class: 'wl-dots' }, ...[0, 1].map((i) => h('i', { class: i <= step ? 'on' : '' })));
+    const back = step ? h('button', { class: 'wl-back', 'aria-label': say('Back', 'Retour', 'Volver'), onclick: () => { step = 0; draw(); } }, img('i-back', 24)) : h('span', {});
     const parts = step === 0
-      ? [noto('mascot-wave', 132), h('h1', {}, say('Hi, I’m Noto!', 'Salut, moi c’est Noto !', '¡Hola, soy Noto!')), h('p', {}, say('Who is going to play?', 'Qui va jouer ?', '¿Quién va a tocar?')), h('div', { class: 'wl-two' }, choice(true, 'mascot-happy', say('A child', 'Un enfant', 'Un niño o una niña')), choice(false, 'mascot-crown', say('A teen or adult', 'Un ado ou un adulte', 'Joven o adulto')))]
-      : step === 1
-        ? [h('h1', {}, say('What’s your name?', 'Comment tu t’appelles ?', '¿Cómo te llamas?')), h('input', { type: 'text', class: 'wl-name', value: w.name, maxlength: '24', autocomplete: 'given-name', placeholder: say('Your first name', 'Ton prénom', 'Tu nombre'), oninput: (e: Event) => { w.name = (e.target as HTMLInputElement).value; } }), h('p', {}, say('Pick your icon', 'Choisis ton icône', 'Elige tu icono')), avatarPicker(w.avatar, o.lang(), (id) => { w.avatar = id; }), next()]
-        : [noto('mascot-think', 110), h('h1', {}, say('How old are you?', 'Tu as quel âge ?', '¿Cuántos años tienes?')), h('p', {}, say('It stays on this device.', 'Ça reste sur cet appareil.', 'Se queda en este dispositivo.')), ageBar(w.age, (a) => { w.age = a; }), next(say('Let’s go!', 'C’est parti !', '¡Vamos!'))];
+      ? [noto('mascot-wave', 116), h('h1', {}, say('Hi, I’m Noto! And you?', 'Salut, moi c’est Noto ! Et toi ?', '¡Hola, soy Noto! ¿Y tú?')), h('input', { type: 'text', class: 'wl-name', value: w.name, maxlength: '24', autocomplete: 'given-name', 'aria-label': say('Your first name', 'Ton prénom', 'Tu nombre'), placeholder: say('Your first name', 'Ton prénom', 'Tu nombre'), oninput: (e: Event) => { w.name = (e.target as HTMLInputElement).value; } }), h('p', {}, say('Pick your icon', 'Choisis ton icône', 'Elige tu icono')), avatarPicker(w.avatar, o.lang(), (id) => { w.avatar = id; }), next(say('Continue', 'Continuer', 'Continuar'))]
+      : [noto('mascot-think', 110), h('h1', {}, say('How old are you?', 'Tu as quel âge ?', '¿Cuántos años tienes?')), h('p', {}, say('It stays on this device.', 'Ça reste sur cet appareil.', 'Se queda en este dispositivo.')), ageBar(w.age, (a) => { w.age = a; }), next(say('Let’s go!', 'C’est parti !', '¡Vamos!'))];
     page.replaceChildren(h('div', { class: 'wl-top' }, back, dots, step ? h('span', {}) : o.langs()), h('div', { class: 'wl-mid' }, ...parts));
   };
   draw();

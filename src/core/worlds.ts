@@ -1,10 +1,10 @@
-/** The path: ten worlds of twelve levels, then endless ones, following the same system as Duolingo. Each new idea starts with a "Noto's trick" lesson (see ui/tips.ts). */
+/** The path: ten worlds of twelve levels, then endless ones. Each new idea starts with a "Noto's trick" lesson (see ui/tips.ts). */
 import type { GameId } from './journey';
 
 export type TipId = 'keys' | 'tones' | 'bass' | 'beats' | 'short' | 'sharps' | 'signature' | 'intervals' | 'quality' | 'triads' | 'dim' | 'aug' | 'inversions' | 'smooth' | 'degrees' | 'tension' | 'twofive' | 'score';
 /** One question of a lesson: which game makes it up, and how hard. */
 export interface Ask { game: GameId; level: number; bass?: boolean }
-/** Like in Duolingo, a lesson mixes several kinds of questions; songs are played from start to end on the piano. */
+/** A lesson mixes several kinds of questions; songs are played from start to end on the piano. */
 export type Level =
   | { kind: 'tip'; tip: TipId } | { kind: 'lesson'; games: GameId[]; level: number; bass?: boolean }
   | { kind: 'song'; game: GameId; level: number } | { kind: 'exercise'; ex: string } | { kind: 'note' } | { kind: 'score' };

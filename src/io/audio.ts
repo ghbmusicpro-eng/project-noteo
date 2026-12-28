@@ -1,10 +1,24 @@
-/** Web Audio: a soft piano-like synth and a metronome click. */
+/** Web Audio: plays notes with the recorded piano (see sampler.ts) and a metronome click. A small synth is kept for when the samples cannot be read. */
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+
+let recording = false;
+/** iPhone and iPad: tells the system whether the app only plays, or also listens to the microphone. */
+export function soundSession(type: 'playback' | 'play-and-record'): void {
+  recording = type === 'play-and-record';
+  const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+  try { if (session) session.type = type; } catch { /* older browser */ }
+}
 
 export function audio(): AudioContext {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' });
+    // iPhone: heard even when the ring switch is on silent, like a music app
+    if (!recording) soundSession('playback');
+    // phones start the sound only from a touch, and cut it when the app goes to the background
+    const wake = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume(); };
+    for (const e of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(e, wake, true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     master = ctx.createGain();
     master.gain.value = 0.7;
     // a soft limiter keeps chords and pedalled notes from clipping
@@ -30,6 +44,7 @@ import { sampler } from './sampler';
 
 export function playNote(midi: number, when = 0, dur = 0.8, vel = 0.7): void {
   if (sampler.ready) { sampler.noteOn(midi, vel, when, dur); return; }
+  if (!sampler.failed) { sampler.whenReady(() => { if (sampler.ready) sampler.noteOn(midi, vel, when, dur); }); return; }
   if (voices >= MAX_VOICES) return;
   const c = audio();
   const t = c.currentTime + Math.max(0, when);

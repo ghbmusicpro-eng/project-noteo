@@ -3,17 +3,14 @@ import { t, setLang, getLang, spokenKey } from '../i18n/strings';
 import { LIBRARY } from '../core/library';
 import { difficulty, difficultyLabel, keyName, scaleName, scaleNotes } from '../core/analysis';
 import { noteName } from '../core/analysis';
-import { parseMidi } from '../core/midi-import';
-import { parseMusicXml, parseMxl } from '../core/musicxml-import';
 import { judgeDynamics, judgePedal } from '../core/expression';
 import { balanceDynamics } from '../core/loudness';
 import { buildPiece, kindOf, type PieceSource } from '../core/import-source';
 import { saveSource, loadSource, deleteSource } from '../io/source-store';
 import { migratePiece, SCHEMA_VERSION, type Piece, type Lang } from '../core/types';
-import { RANKS, addXp, assistFor, computeRank, gateProgress, masterPiece, newProfile, placementProfile, rankProgress, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
+import { addXp, assistFor, computeRank, masterPiece, newProfile, liveStreak, touchStreak, xpForAttempt, xpForWarmup, type Profile, type RankDef } from '../core/ranks';
 import { loadProfile, saveProfile, loadSettings, saveSettings, today, PALETTES, type Settings } from '../core/store';
 import { navIcon, PALETTE_NAMES } from './nav-icons';
-import { settingsMascot, homeMascot } from './mascot';
 import { avatarPicker, avatarSvg } from './avatars';
 import { videosScreen } from './videos';
 import { toggleCard } from './toggle-card';
@@ -33,16 +30,18 @@ import { EngravedScore } from './engraved';
 import { tempoFader } from './tempo-fader';
 import { levelsScreen } from './levels';
 import { tilesGame } from './tiles';
-import { cMajorLabel } from './pianotiles';
-import { gamesScreen } from './games';
-import { addDailyXp, importSheet } from './home';
-import { chordRunner } from './chordrun';
-import { buildPianoPath, buildPiecePath, currentStep, loadJourney, markPassed, markLater, chooseBuiltin, resetJourney, type Step } from '../core/journey';
-import { pathScreen, type Tab } from './path';
-import { TIERS, tierText, exerciseTitle, tierOf, getTier, setTier, resetDifficulty, reportResult } from './tiers';
-import type { Exercise } from '../core/exercises';
-import { exerciseToPiece } from '../core/exercises';
-import { startLevel, levelInfo, levelStars } from './levels';
+import { openTip } from './tips';
+import type { GameCtx } from './play';
+import { say } from './stave';
+import { ageBar, closeMenus, menu, progressPage, streakPage, welcomePage, worldsPage, type AgeBand } from './pages';
+import { askList, eased, finishLevel, LAST, levelAt, loadProgress, noteAnswer, PER_WORLD, resetWorlds, startFrom } from '../core/worlds';
+import { gamesScreen, openGame, openLesson } from './games';
+import { addDailyXp, dailyXp, importSheet } from './home';
+import { buildPiecePath, currentStep, loadJourney, markPassed, markLater, chooseBuiltin, resetJourney, type Step, type GameId } from '../core/journey';
+import { pathScreen } from './path';
+import { exerciseTitle, resetDifficulty, reportResult, gameLevel } from './tiers';
+import { EXERCISES } from '../core/exercises';
+import { startLevel } from './levels';
 import { PracticeSession } from './session';
 import { Inputs, bindComputerKeyboard } from '../io/inputs';
 import { makeWarp } from '../core/tempo';
@@ -51,7 +50,7 @@ import { expandOrnaments } from '../core/ornaments';
 import { audio, outputDelay, click, playNote, playSequence, setMetroSound, stopSequence } from '../io/audio';
 import { sampler, type InstrumentInfo } from '../io/sampler';
 import { englishScaleClip } from '../io/scale-clips';
-import { say, sayClips, setVoiceEnabled, stopSpeaking } from '../io/coach';
+import { sayClips, setVoiceEnabled, stopSpeaking } from '../io/coach';
 import type { ChunkSize } from '../core/chunker';
 import type { EvalReport } from '../core/evaluator';
 
@@ -64,8 +63,8 @@ const loadImports = (): Piece[] => {
 };
 const saveImports = (p: Piece[]) => { try { localStorage.setItem(IMPORTS_KEY, JSON.stringify(p.map((x) => ({ ...x, musicXml: undefined })))); } catch { /* quota */ } };
 
-/** Exercises already shown in the "Piano Tiles" screen; the others keep their own for now. */
-const TILES_EXERCISES = new Set(['I1']);
+/** ?tout at the end of the address: every level can be opened, to try the app. Nothing is recorded as passed. */
+const OPEN_ALL = /[?&]tout\b/.test(location.search);
 
 export class App {
   profile: Profile = loadProfile();
@@ -160,19 +159,19 @@ export class App {
     this.statusEl.textContent = k === 'midi' ? (this.midiName ? t('status.midi', { name: this.midiName }) : t('status.nomidi')) : k === 'mic' ? t('status.mic') : t('status.kbd');
     this.statusEl.className = 'status ' + (k === 'midi' && !this.midiName ? 'warn' : 'ok');
   }
+  private shown = '';
   private shell(active: string, body: HTMLElement) {
     this.leave();
     clear(this.root);
-    const rp = rankProgress(this.profile);
-    const nav = h('header', { class: 'top' },
+    if (active !== 'settings' || this.shown !== 'settings') window.scrollTo(0, 0);
+    this.shown = active;
+    const gear = h('button', { class: 'gear' + (active === 'settings' ? ' on' : ''), 'aria-label': say('Settings', 'Réglages', 'Ajustes'), onclick: () => { closeMenus(); void this.settingsScreen(); } });
+    gear.innerHTML = '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M10.4 2.8h3.2l.5 2.6 1.9.8 2.2-1.5 2.2 2.2-1.5 2.2.8 1.9 2.6.5v3.2l-2.6.5-.8 1.9 1.5 2.2-2.2 2.2-2.2-1.5-1.9.8-.5 2.6h-3.2l-.5-2.6-1.9-.8-2.2 1.5-2.2-2.2 1.5-2.2-.8-1.9-2.6-.5v-3.2l2.6-.5.8-1.9L3.6 6.9l2.2-2.2L8 6.2l1.9-.8z" transform="translate(1.1 1.1) scale(.91)"/></svg>';
+    const nav = h('header', { class: 'top nv' },
       h('div', { class: 'brand' }, h('img', { class: 'logoimg', src: './noteo/noto-g.svg', alt: '' }), h('span', {}, 'note', h('span', { style: { color: 'var(--orange)' } }, 'o'))),
-      h('nav', {}, ...this.navTabs(active).map(({ icon, label, on, open }) =>
-        h('button', { class: 'tab icon' + (on ? ' on' : ''), title: label, 'aria-label': label, 'aria-current': on ? 'page' : 'false', onclick: open }, navIcon(icon)))),
-      h('button', { class: 'lg-cycle', title: { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], 'aria-label': { en: 'Language: English', fr: 'Langue : Français', es: 'Idioma: Español' }[getLang() as 'en' | 'fr' | 'es'], onclick: () => { const order: Lang[] = ['en', 'fr', 'es']; const next = order[(order.indexOf(getLang() as Lang) + 1) % order.length]; this.profile = { ...this.profile, lang: next }; setLang(next); this.save(); this.view?.(); } }, getLang().toUpperCase()),
-      h('button', { class: 'modebtn' + (this.settings.mode === 'kid' ? ' kid' : ''), title: t('set.mode'), onclick: () => { this.settings.mode = this.settings.mode === 'kid' ? 'adult' : 'kid'; if (this.settings.mode === 'kid') this.settings.showNames = true; this.save(); this.applyMode(); this.view?.(); } }, t('set.mode.' + this.settings.mode)),
-      h('div', { class: 'chip rank', title: `${this.profile.xp} XP` }, `${t('rank.' + rp.rank.id)} ${['I', 'II', 'III'][rp.tier - 1]}`),
-      h('button', { class: 'avatar-btn', title: this.profile.name, 'aria-label': this.profile.name, onclick: () => this.settingsScreen() }, avatarSvg(this.profile.avatar || 'noto', 40)),
-      this.statusEl);
+      h('nav', {}, ...this.navTabs(active).map(({ icon, label, on, open }) => h('button', { class: on ? 'on' : '', 'aria-current': on ? 'page' : 'false', onclick: open }, navIcon(icon), h('span', {}, label)))),
+      h('span', { class: 'nv-pill' + (this.profile.lastDay === today() ? '' : ' off'), title: say('Days in a row', 'Jours d’affilée', 'Días seguidos') }, h('img', { src: './noteo/flame-g.svg', alt: say('Days in a row', 'Jours d’affilée', 'Días seguidos') }), String(liveStreak(this.profile, today()))),
+      h('span', { class: 'nv-pill', title: 'XP' }, h('img', { src: './noteo/gem-g.svg', alt: 'XP' }), String(this.profile.xp)), gear);
     this.updateStatus();
     this.root.append(nav, h('main', {}, body));
   }
@@ -185,191 +184,72 @@ export class App {
   private pathStep: string | null = null;
   private pathTab: 'piano' | 'piece' = 'piano';
 
-  /** The four sections, shared by the top bar and the path's side menu. */
-  private navTabs(active: string): Tab[] {
-    const L = pathText();
-    const at = active === 'videos' ? 'videos' : active === 'rank' || active === 'settings' ? 'rank' : active === 'piece' || active === 'library' ? 'library' : 'levels';
+  /** The three sections of the app. */
+  private navTabs(active: string): { icon: string; label: string; on: boolean; open: () => void }[] {
+    const at = active === 'videos' ? 'videos' : active === 'rank' ? 'rank' : active === 'settings' ? '' : 'home';
     return ([
-      ['levels', L.piano, () => { this.pathTab = 'piano'; this.home(); }],
-      ['library', L.piece, () => { this.pathTab = 'piece'; this.home(); }],
-      ['videos', t('nav.videos'), () => this.videos()],
-      ['rank', L.profile, () => this.rankScreen()],
+      ['home', say('Home', 'Accueil', 'Inicio'), () => this.home()],
+      ['videos', say('Videos', 'Vidéos', 'Vídeos'), () => this.videos()],
+      ['rank', say('Progress', 'Progression', 'Progreso'), () => this.rankScreen()],
     ] as const).map(([icon, label, open]) => ({ icon, label, on: icon === at, open }));
   }
 
+  /** Home: the path of worlds. */
+  worlds() {
+    this.pathTab = 'piano';
+    this.view = () => this.worlds();
+    const at = loadProgress().at;
+    this.shell('levels', worldsPage({
+      open: OPEN_ALL,
+      // a level further than the current one counts only when it opens a world ("jump here")
+      onLevel: (n) => this.level(n, n <= at), onJump: (w) => this.level(w * PER_WORLD - 1),
+      onScores: this.imports.length || at >= LAST - PER_WORLD ? () => { this.pathTab = 'piece'; this.learn(); } : undefined,
+    }));
+  }
+
+  /** Plays the level at this place of the path, then comes back to it, by the streak after the first lesson of the day. */
+  level(n: number, counts = true) {
+    const l = levelAt(n), played = this.profile.lastDay === today();
+    this.view = () => this.level(n, counts);
+    const back = () => { if (!played && this.profile.lastDay === today()) this.streak(); else this.worlds(); };
+    const ctx: GameCtx = { inputs: this.inputs, back, award: (x) => this.award(x), level: 1, onEnd: (won) => { if (counts) finishLevel(n, won); } };
+    if (l.kind === 'score') { ctx.onEnd!(true); this.pathTab = 'piece'; this.learn(); return; }
+    if (l.kind === 'note') { this.shell('levels', startLevel(0, ctx.award, back, false, ctx.onEnd)); return; }
+    const ex = l.kind === 'exercise' ? EXERCISES.find((e) => e.id === l.ex)! : null, list = askList(n);
+    const g = l.kind === 'tip' ? openTip(l.tip, ctx)
+      : l.kind === 'lesson' ? openLesson(list, { ...ctx, onAnswer: (i, ok) => noteAnswer(list[i].game, ok) })
+        : l.kind === 'song' ? openGame(l.game, { ...ctx, level: eased(n, l.level) })
+          : tilesGame({ steps: ex!.notes, label: exerciseTitle(ex!), bpm: Math.max(60, 80 - loadProgress().fails * 5), inputs: this.inputs, onBack: back, award: ctx.award, onEnd: ctx.onEnd });
+    this.shell('levels', g.el);
+    this.cleanup.push(g.stop);
+  }
+
+  private streak() {
+    this.view = () => this.streak();
+    this.shell('levels', streakPage(this.profile.streak, dailyXp(), () => this.worlds()));
+  }
+
+  /** The player's own pieces: import a score, then learn it passage by passage. */
   learn() {
+    if (this.pathTab === 'piano') return this.worlds();
     this.view = () => this.learn();
-    if (this.sessionStart && Date.now() - this.sessionStart >= 300000) {
-      this.sessionStart = 0;
-      this.toast({ en: '5 minutes of playing: great session. You can stop here.', fr: '5 minutes de jeu : belle séance. Tu peux t’arrêter là.', es: '5 minutos tocando: buena sesión. Puedes parar aquí.' }[getLang() as 'en' | 'fr' | 'es'], 'good', 6000);
-    }
     const state = loadJourney();
-    const stars = levelStars();
     const builtin = LIBRARY.find((p) => p.id === state.builtin);
     const pieces = builtin ? [...this.imports, builtin] : this.imports;
-    const steps = this.pathTab === 'piece'
-      ? buildPiecePath({ pieces, mastered: (id) => !!this.profile.mastered[id], state })
-      : buildPianoPath({ tier: getTier(), lessons: levelInfo().map((_, i) => (stars[i] ?? 0) > 0), warmups: this.profile.warmups, hasPiece: pieces.length > 0, state });
-    const section = this.pathTab === 'piece' ? 'piece' : 'levels';
-    this.shell(section, pathScreen({
-      today: today(), streak: this.profile.streak, goal: 30, steps, current: currentStep(steps, state),
-      onStep: (s) => this.openStep(s), nav: this.navTabs(section),
-    }));
+    const steps = buildPiecePath({ pieces, mastered: (id) => !!this.profile.mastered[id], state });
+    this.shell('piece', h('div', {}, h('button', { class: 'ghost pt-back', onclick: () => this.home() }, '← ' + say('Back to the worlds', 'Retour aux mondes', 'Volver a los mundos')),
+      pathScreen({ steps, current: currentStep(steps, state), onStep: (s) => this.openStep(s) })));
   }
 
   private starter(): Piece {
     return [...LIBRARY].sort((a, b) => difficulty(a) - difficulty(b))[0];
   }
 
-  private sessionStart = 0;
-  private lastStepAt = 0;
-
   private openStep(s: Step) {
     this.pathStep = null;
     this.pendingPassage = null;
-    const now = Date.now();
-    if (!this.sessionStart || now - this.lastStepAt > 600000) this.sessionStart = now;
-    this.lastStepAt = now;
-    if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
-    else if (s.kind === 'keys') this.keysStep(s.id, s.count);
-    else if (s.kind === 'exercise' && TILES_EXERCISES.has(s.ex.id)) this.tilesStep(s.id, s.ex);
-    else if (s.kind === 'exercise') this.exerciseStep(s.id, s.ex);
-    else if (s.kind === 'falling') this.fallingStep(s.id, s.ex);
-    else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); }, 'levels');
-    else if (s.kind === 'game') { markPassed(s.id); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.learn(), s.game)); }
-    else if (s.kind === 'import') this.importStep(s.id);
-    else if (s.kind === 'passage' || s.kind === 'whole') this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
-  }
-
-  /** First keys: the lit key is played, with one new note per step. */
-  private keysStep(id: string, count: number) {
-    this.view = () => this.keysStep(id, count);
-    const lang = getLang() as 'en' | 'fr' | 'es';
-    const known = [60, 62, 64, 65, 67].slice(0, count);
-    const fresh = known[count - 1];
-    const seq = [fresh, fresh, ...known, ...[...known].reverse(), fresh];
-    let i = 0;
-    const msg = h('p', { class: 'msg' });
-    const holder = h('div', {});
-    const body = h('div', { class: 'page narrow' },
-      h('button', { class: 'ghost', onclick: () => this.learn() }, '← ' + t('common.back')),
-      h('h2', {}, { en: 'New note: ', fr: 'Nouvelle note : ', es: 'Nueva nota: ' }[lang] + noteName(fresh % 12, 0)),
-      h('p', {}, { en: 'Play the lit key.', fr: 'Joue la touche allumée.', es: 'Toca la tecla iluminada.' }[lang]),
-      msg, holder);
-    this.shell('levels', body);
-    const piano = new PianoView(holder, 21, 108, (m) => this.inputs.emit(m), 25, (m) => this.inputs.release(m));
-    piano.focus(60, 72);
-    const show = () => {
-      msg.textContent = `${noteName(seq[i] % 12, 0)} · ${i + 1} / ${seq.length}`;
-      piano.clear(); piano.mark([seq[i]], 'expect');
-    };
-    const offUp = this.inputs.onOff((m) => piano.release(m));
-    const off = this.inputs.on((m) => {
-      if (i >= seq.length) return;
-      piano.press(m);
-      if (m % 12 !== seq[i] % 12) { piano.flash(m, 'bad'); return; }
-      i++;
-      if (i < seq.length) { show(); piano.flash(m, 'ok'); return; }
-      piano.clear(); piano.flash(m, 'ok');
-      markPassed(id);
-      this.award(10);
-      msg.textContent = { en: 'Well done!', fr: 'Bravo !', es: '¡Muy bien!' }[lang];
-      body.append(h('button', { class: 'primary big', onclick: () => this.learn() }, pathText().next));
-    });
-    this.cleanup.push(off, offUp);
-    show();
-  }
-
-  /** Same exercise as a level, but shown as falling notes on a staff instead of lighting up the keyboard. */
-  private fallingStep(id: string, ex: Exercise) {
-    this.view = () => this.fallingStep(id, ex);
-    const L = tierText();
-    const back = h('button', { class: 'ghost', onclick: () => this.learn() }, '← ' + t('common.back'));
-    const title = h('h2', {}, exerciseTitle(ex));
-    const holder = h('div', {});
-    this.shell('levels', h('div', { class: 'page narrow' }, back, title, holder));
-    const startLbl = { en: 'Start', fr: 'Commencer', es: 'Empezar' }[getLang() as 'en' | 'fr' | 'es'] ?? 'Start';
-    const handle = openFalling(exerciseToPiece(ex), this.inputs, {
-      back: t('common.back'), start: startLbl, both: 'Both', right: 'Right', left: 'Left', again: L.retry, done: pathText().next, wait: '…',
-    }, {
-      embedded: true,
-      onClose: () => this.learn(),
-    });
-    holder.replaceWith(handle.el);
-    this.cleanup.push(() => handle.stop());
-    const origStop = handle.stop;
-    handle.stop = () => { markPassed(id); this.award(15); origStop(); };
-  }
-
-  /** A piano exercise: notes (or chords) played one after the other, with a limit of wrong notes. */
-  /** Exercise in the "Piano Tiles" screen: its notes slide on the staff towards the orange line. */
-  private tilesStep(id: string, ex: Exercise) {
-    this.view = () => this.tilesStep(id, ex);
-    const game = tilesGame({
-      steps: ex.notes, label: cMajorLabel(), inputs: this.inputs, onBack: () => this.learn(), onNext: () => this.learn(),
-      onEnd: (won) => { if (won) { markPassed(id); this.award(15); } reportResult(won); },
-    });
-    this.shell('levels', game.el);
-    this.cleanup.push(game.stop);
-  }
-
-  private exerciseStep(id: string, ex: Exercise) {
-    this.view = () => this.exerciseStep(id, ex);
-    const L = tierText();
-    const hidden = ex.group === 'P' || ex.group === 'M';
-    const max = hidden ? 1 : 2;
-    let i = 0, errors = 0, over = false, left = [...ex.notes[0]];
-    const info = h('p', { class: 'dim' });
-    const msg = h('p', { class: 'msg' });
-    const actions = h('div', { class: 'row' });
-    const holder = h('div', {});
-    const body = h('div', { class: 'page narrow' },
-      h('button', { class: 'ghost', onclick: () => this.learn() }, '← ' + t('common.back')),
-      h('h2', {}, exerciseTitle(ex)), h('p', {}, hidden ? L.read : L.lit), info, msg, actions, holder);
-    this.shell('levels', body);
-    const piano = new PianoView(holder, 21, 108, (m) => this.inputs.emit(m), 88, (m) => this.inputs.release(m));
-    const all = ex.notes.flatMap((g) => g);
-    piano.focus(Math.min(...all), Math.max(...all));
-    const show = (reveal = !hidden) => {
-      info.textContent = `${i + 1} / ${ex.notes.length} · ${L.errors} ${errors} / ${max}`;
-      msg.textContent = left.map((m) => noteName(m % 12, 0)).join(' + ');
-      piano.clear();
-      if (reveal) piano.mark(left, 'expect');
-    };
-    const finish = (won: boolean) => {
-      over = true;
-      piano.clear();
-      info.textContent = `${L.errors} ${errors} / ${max}`;
-      msg.textContent = won ? L.won : L.lost;
-      if (won) { markPassed(id); this.award(15); }
-      reportResult(won);
-      actions.replaceChildren(won
-        ? h('button', { class: 'primary big', onclick: () => this.learn() }, pathText().next)
-        : h('button', { class: 'primary big', onclick: () => this.exerciseStep(id, ex) }, L.retry));
-    };
-    const offUp = this.inputs.onOff((m) => piano.release(m));
-    const off = this.inputs.on((m) => {
-      if (over) return;
-      piano.press(m);
-      let k = left.indexOf(m);
-      if (k < 0) k = left.findIndex((x) => x % 12 === m % 12);
-      if (k < 0) {
-        errors++;
-        if (errors > max) finish(false); else show(true);
-        piano.flash(m, 'bad');
-        return;
-      }
-      left.splice(k, 1);
-      if (!left.length) {
-        i++;
-        if (i >= ex.notes.length) { finish(true); piano.flash(m, 'ok'); return; }
-        left = [...ex.notes[i]];
-      }
-      show();
-      piano.flash(m, 'ok');
-    });
-    this.cleanup.push(off, offUp);
-    show();
+    if (s.kind === 'import') this.importStep(s.id);
+    else this.openPiece(s.id, s.piece, s.kind === 'passage' ? [s.passage.firstMeasure, s.passage.lastMeasure] : null);
   }
 
   private openPiece(id: string, p: Piece, range: [number, number] | null) {
@@ -403,11 +283,20 @@ export class App {
 
   /** Games section: intervals, scales, chord memory, Chord Runner. */
   videos() { this.view = () => this.videos(); this.shell('videos', videosScreen()); }
-  games() { this.view = () => this.games(); this.shell('games', gamesScreen(this.inputs, (x) => this.award(x), () => this.games())); }
+  games() { this.view = () => this.games(); this.shell('games', gamesScreen((id) => this.game(id, () => this.games()))); }
+  /** One game at the player's level. A win passes the step and raises the level of this game. */
+  private game(id: GameId, back: () => void, step?: string) {
+    this.view = () => this.game(id, back, step);
+    const g = openGame(id, { inputs: this.inputs, level: gameLevel(id), award: (x) => this.award(x), back, onEnd: (won) => { if (won && step) markPassed(step); reportResult(won, id); } });
+    this.shell('games', g.el);
+    this.cleanup.push(g.stop);
+  }
 
+  /** Points won. The first ones of the day also add a day to the streak. */
   private award(xp: number) {
+    if (xp <= 0) return;
     addDailyXp(today(), xp);
-    const r = addXp(this.profile, xp);
+    const r = addXp(touchStreak(this.profile, today()), xp);
     this.profile = r.profile;
     if (r.rankUp) { this.toast(t('rank.up', { rank: this.rankName(r.rankUp) }), 'good', 5000); void sayClips(['rankup_' + r.rankUp.id], t('rank.up', { rank: this.rankName(r.rankUp) })); }
     this.save();
@@ -417,57 +306,30 @@ export class App {
   onboarding() {
     this.leave();
     clear(this.root);
-    let name = this.profile.name === 'Player' ? '' : this.profile.name;
-    let lang: Lang = this.profile.lang;
-    let level: 'new' | 'some' | 'intermediate' | 'advanced' = 'new';
-    let input = this.settings.input;
-    let mode: 'adult' | 'kid' = this.settings.mode;
-    let avatar = this.profile.avatar || 'noto';
-    const AV_LABEL = { en: 'Pick your avatar', fr: 'Choisis ton avatar', es: 'Elige tu avatar' };
-    const draw = () => {
+    const guess = navigator.language.slice(0, 2);
+    let lang: Lang = this.profile.name === 'Player' && (guess === 'fr' || guess === 'es') ? guess : this.profile.lang;
+    const show = () => {
       setLang(lang);
       clear(this.root);
-      const card = h('div', { class: 'onboard' },
-        h('div', { class: 'ob-hero' }, homeMascot()), h('h1', {}, t('ob.title')), h('p', { class: 'dim' }, t('tagline')),
-        h('label', {}, t('ob.lang')),
-        h('div', { class: 'row' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'pill' + (lang === l ? ' on' : ''), onclick: () => { lang = l; draw(); } }, { en: 'English', fr: 'Français', es: 'Español' }[l]))),
-        h('label', {}, AV_LABEL[lang]),
-        avatarPicker(avatar, lang, (id) => { avatar = id; }),
-        h('label', {}, t('ob.name')),
-        h('input', { type: 'text', value: name, maxlength: 24, oninput: (e: Event) => { name = (e.target as HTMLInputElement).value; } }),
-        h('label', {}, t('ob.level')),
-        h('div', { class: 'grid2' }, ...(['new', 'intermediate', 'advanced'] as const).map((k) =>
-          h('button', { class: 'choice' + (level === k ? ' on' : ''), onclick: () => { level = k; draw(); } }, h('b', {}, tierText().tiers[tierOf(k)]), h('span', {}, tierText().desc[tierOf(k)])))),
-        h('label', {}, t('set.mode')),
-        h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (mode === k ? ' on' : ''), onclick: () => { mode = k; draw(); } }, t('set.mode.' + k)))),
-        h('label', {}, t('ob.input')),
-        h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (input === k ? ' on' : ''), onclick: () => { input = k; draw(); } }, t('in.' + k)))),
-        h('button', { class: 'primary big', onclick: () => {
-          setTier(tierOf(level));
-          this.profile = placementProfile(level, { ...newProfile(), name: name.trim() || 'Player', lang, avatar });
-          this.settings = { ...this.settings, input, mode, showNames: mode === 'kid' ? true : this.settings.showNames, onboarded: true };
+      this.root.append(welcomePage({
+        lang: () => lang,
+        langs: () => h('div', { class: 'wl-langs' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: l === lang ? 'on' : '', 'aria-label': { en: 'English', fr: 'Français', es: 'Español' }[l], onclick: () => { lang = l; show(); } }, l.toUpperCase()))),
+        start: (w) => {
+          this.profile = { ...(this.profile.xp ? this.profile : newProfile()), name: w.name.trim() || 'Noto', lang, avatar: w.avatar, age: w.age };
+          this.settings = { ...this.settings, mode: w.kid ? 'kid' : 'adult', showNames: w.kid || this.settings.showNames, onboarded: true };
           this.applyMode();
           this.save();
-          void this.inputs.setKind(input, this.settings.midiDeviceId);
           this.home();
-        } }, t('ob.start')));
-      this.root.append(card);
+        },
+      }));
     };
-    draw();
+    show();
   }
 
   // ---------------------------------------------------------------- home
   home() {
-    this.profile = touchStreak(this.profile, today()); this.save();
-    this.learn();
-  }
-
-  private gateText(r: RankDef): string {
-    if (!r.gate) return '';
-    const gp = gateProgress(r.gate, this.profile);
-    let s = t('rank.req', { n: r.gate.pieces, d: r.gate.minDifficulty }) + ` (${t('rank.have', { a: gp.have, b: gp.need })})`;
-    if (r.gate.extra) s += ' ' + t('rank.req2', { n: r.gate.extra.pieces, d: r.gate.extra.minDifficulty }) + ` (${t('rank.have', { a: gp.extraHave ?? 0, b: gp.extraNeed ?? 0 })})`;
-    return s;
+    startFrom(loadJourney().passed.length);
+    this.worlds();
   }
 
   private pieceCard(p: Piece, d = difficulty(p)) {
@@ -1186,25 +1048,7 @@ export class App {
   // ---------------------------------------------------------------- rank
   rankScreen() {
     this.view = () => this.rankScreen();
-    const rp = rankProgress(this.profile);
-    const body = h('div', { class: 'page narrow' },
-      h('div', { class: 'row' },
-        h('button', { class: 'pill', onclick: () => void this.settingsScreen() }, pathText().settings),
-        h('button', { class: 'pill', onclick: () => this.library() }, pathText().pieces)),
-      h('h3', {}, tierText().yours),
-      h('div', { class: 'row' }, ...TIERS.map((k) => h('button', { class: 'pill' + (getTier() === k ? ' on' : ''), onclick: () => { setTier(k); this.rankScreen(); } }, tierText().tiers[k]))),
-      h('div', { class: 'card rankhero' }, h('div', { class: 'rankname big' }, `${this.rankName(rp.rank)} ${['I', 'II', 'III'][rp.tier - 1]}`),
-        h('div', { class: 'bar' }, h('i', { style: { width: Math.round(rp.fraction * 100) + '%' } })), h('small', {}, `${this.profile.xp} XP`), h('p', { class: 'dim' }, t('rank.how'))),
-      h('div', { class: 'ladder' }, ...RANKS.map((r) => {
-        const cur = r.id === rp.rank.id, passed = r.index < rp.rank.index;
-        return h('div', { class: 'rung' + (cur ? ' cur' : passed ? ' passed' : '') },
-          h('b', {}, this.rankName(r)), h('small', {}, `${r.minXp} XP`), r.gate ? h('small', {}, this.gateText(r)) : null);
-      })),
-      h('h3', {}, t('rank.stats')),
-      h('p', {}, t('rank.best', { n: this.profile.bestStreak })), h('p', {}, t('rank.passages', { n: this.profile.passages })), h('p', {}, t('rank.warmups', { n: this.profile.warmups })),
-      h('h3', {}, t('rank.mastered')),
-      Object.keys(this.profile.mastered).length ? h('ul', {}, ...Object.values(this.profile.mastered).map((m) => h('li', {}, `★ ${m.title} — ${m.difficulty.toFixed(1)} · ${Math.round(m.accuracy * 100)}%`))) : h('p', { class: 'dim' }, t('home.none')));
-    this.shell('rank', body);
+    this.shell('rank', progressPage({ name: this.profile.name, avatar: avatarSvg(this.profile.avatar || 'noto', 72), streak: liveStreak(this.profile, today()), best: this.profile.bestStreak, xp: this.profile.xp, daily: dailyXp() }));
   }
 
   // ---------------------------------------------------------------- settings
@@ -1214,39 +1058,25 @@ export class App {
     try { insts = await sampler.catalog(); } catch { /* packs missing */ }
     const test = h('div', { class: 'chip' }, t('set.test'));
     let micDevs: MediaDeviceInfo[] = [];
-    try { await navigator.mediaDevices.getUserMedia({ audio: true }).then((st) => st.getTracks().forEach((x) => x.stop())); micDevs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch { /* no permission */ }
+    if (this.settings.input === 'mic') try { await navigator.mediaDevices.getUserMedia({ audio: true }).then((st) => st.getTracks().forEach((x) => x.stop())); micDevs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch { /* no permission */ }
     const micSel = h('select', { onchange: (e: Event) => { this.settings.micDeviceId = (e.target as HTMLSelectElement).value; this.inputs.micDeviceId = this.settings.micDeviceId; this.save(); void this.inputs.setKind('mic'); } },
       h('option', { value: '' }, 'Défaut Windows'), ...micDevs.map((d) => h('option', { value: d.deviceId, selected: d.deviceId === this.settings.micDeviceId }, d.label || d.deviceId.slice(0, 8))));
     const devSel = h('select', { onchange: (e: Event) => { this.settings.midiDeviceId = (e.target as HTMLSelectElement).value; this.save(); void this.inputs.setKind('midi', this.settings.midiDeviceId); } },
       h('option', { value: '' }, this.midiDevices.length ? '—' : t('set.nodev')), ...this.midiDevices.map((d) => h('option', { value: d.id, selected: d.id === this.settings.midiDeviceId }, d.name)));
-    const body = h('div', { class: 'page narrow settings-page' },
-      h('div', { class: 'set-hero' }, settingsMascot(), h('h2', {}, t('set.title'))),
-      h('label', {}, { en: 'Account · avatar', fr: 'Compte · avatar', es: 'Cuenta · avatar' }[getLang() as 'en' | 'fr' | 'es'] ?? 'Avatar'),
-      avatarPicker(this.profile.avatar || 'noto', getLang() as 'en' | 'fr' | 'es', (id) => { this.profile = { ...this.profile, avatar: id }; this.save(); document.querySelector('.avatar-btn')?.replaceChildren(avatarSvg(id, 40)); }),
-      h('label', {}, t('set.lang')),
-      h('div', { class: 'row' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'pill' + (getLang() === l ? ' on' : ''), onclick: () => { this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.settingsScreen(); } }, { en: 'English', fr: 'Français', es: 'Español' }[l]))),
-      h('label', {}, t('set.input')),
-      h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (this.settings.input === k ? ' on' : ''), onclick: () => { this.settings.input = k; this.save(); void this.inputs.setKind(k, this.settings.midiDeviceId); void this.settingsScreen(); } }, t('in.' + k)))),
-      this.settings.input === 'midi' ? h('div', {}, h('label', {}, t('set.midi')), devSel) : null,
-      this.settings.input === 'mic' ? h('div', {}, h('label', {}, 'Micro / entrée audio'), micSel, h('label', {}, t('set.mic')), h('input', { type: 'range', min: 0.002, max: 0.08, step: 0.002, value: this.settings.micSensitivity, oninput: (e: Event) => { const v = +(e.target as HTMLInputElement).value; this.settings.micSensitivity = v; this.inputs.micSensitivity = v; this.save(); void this.inputs.setKind('mic'); } })) : null,
-      h('label', {}, t('set.instrument')),
-      this.instrumentPills(insts, () => void this.settingsScreen()),
-      h('label', {}, { en: 'Colour', fr: 'Couleur', es: 'Color' }[getLang() as 'en' | 'fr' | 'es'] ?? 'Colour'),
-      h('div', { class: 'row palettes' }, ...PALETTES.map((p) => h('button', { class: 'swatch ' + p + (this.settings.palette === p ? ' on' : ''), title: PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-label': PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-pressed': String(this.settings.palette === p), onclick: () => { this.settings.palette = p; this.save(); this.applyMode(); void this.settingsScreen(); } }, this.settings.palette === p ? '✓' : ''))),
-      h('label', {}, t('set.mode')),
-      h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (this.settings.mode === k ? ' on' : ''), onclick: () => { this.settings.mode = k; if (k === 'kid') { this.settings.showNames = true; } this.save(); this.applyMode(); void this.settingsScreen(); } }, t('set.mode.' + k)))),
-      toggleCard('metronome', t('set.beat'), this.settings.metronome, (on) => { this.settings.metronome = on; this.save(); }, { on: ONOFF[getLang() as 'en' | 'fr' | 'es'].on, off: ONOFF[getLang() as 'en' | 'fr' | 'es'].off }),
-      h('div', { class: 'metro-sounds' }, this.metroPills()),
-      toggleCard('hands', t('prac.showhands'), this.settings.showHands, (on) => { this.settings.showHands = on; this.save(); }, { on: ONOFF[getLang() as 'en' | 'fr' | 'es'].on, off: ONOFF[getLang() as 'en' | 'fr' | 'es'].off }),
-      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.slowRetry, onchange: (e: Event) => { this.settings.slowRetry = (e.target as HTMLInputElement).checked; this.save(); } }), t('prac.slowset')),
-      h('div', { class: 'row' }, h('small', {}, t('prac.slowafter')), ...[3, 4, 5, 6].map((n) => h('button', { class: 'pill small' + (this.settings.slowAfter === n ? ' on' : ''), onclick: () => { this.settings.slowAfter = n; this.save(); void this.settingsScreen(); } }, String(n)))),
-      h('div', { class: 'row' }, h('small', {}, t('prac.slowtempo')), ...[40, 50, 60, 70].map((n) => h('button', { class: 'pill small' + (Math.round(this.settings.slowPct * 100) === n ? ' on' : ''), onclick: () => { this.settings.slowPct = n / 100; this.save(); void this.settingsScreen(); } }, String(n)))),
-      h('p', { class: 'dim' }, t('set.pedalhint')),
-      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.voice, onchange: (e: Event) => { this.settings.voice = (e.target as HTMLInputElement).checked; setVoiceEnabled(this.settings.voice); this.save(); } }), t('set.voice')),
-      test,
-      h('h3', {}, t('set.licences')),
-      h('details', { class: 'credits' }, h('summary', {}, t('set.licnote')), h('ul', {}, ...insts.map((i) => h('li', {}, i.credit, ' — ', h('a', { href: i.url, target: '_blank', rel: 'noreferrer' }, 'source'))))),
-      h('button', { class: 'danger', onclick: () => { if (confirm(t('set.confirm'))) { this.profile = newProfile(); this.settings = { ...this.settings, onboarded: false }; this.imports = []; saveImports([]); resetJourney(); resetDifficulty(); this.save(); this.onboarding(); } } }, t('set.reset')));
+    const kindName = { midi: say('MIDI piano', 'Piano MIDI', 'Piano MIDI'), mic: say('Microphone', 'Micro', 'Micrófono'), keyboard: say('Computer keyboard', 'Clavier de l’ordinateur', 'Teclado del ordenador') }[this.settings.input];
+    const body = h('div', { class: 'ss' }, h('h2', {}, say('Settings', 'Réglages', 'Ajustes')),
+      menu('profile', say('My profile', 'Mon profil', 'Mi perfil'), this.profile.name,
+        h('label', {}, say('First name', 'Prénom', 'Nombre')), h('input', { type: 'text', value: this.profile.name, maxlength: '24', oninput: (e: Event) => { this.profile = { ...this.profile, name: (e.target as HTMLInputElement).value.trim() || 'Noto' }; this.save(); } }),
+        h('label', {}, say('Icon', 'Icône', 'Icono')), avatarPicker(this.profile.avatar || 'noto', getLang() as 'en' | 'fr' | 'es', (id) => { this.profile = { ...this.profile, avatar: id }; this.save(); }),
+        h('label', {}, say('Age', 'Âge', 'Edad')), ageBar((this.profile.age ?? '18+') as AgeBand, (a) => { this.profile = { ...this.profile, age: a }; this.save(); }),
+        h('label', {}, t('set.mode')), h('div', { class: 'row' }, ...(['adult', 'kid'] as const).map((k) => h('button', { class: 'pill' + (this.settings.mode === k ? ' on' : ''), onclick: () => { this.settings.mode = k; if (k === 'kid') { this.settings.showNames = true; } this.save(); this.applyMode(); void this.settingsScreen(); } }, t('set.mode.' + k)))),
+        h('label', {}, say('Colour', 'Couleur', 'Color')), h('div', { class: 'row palettes' }, ...PALETTES.map((p) => h('button', { class: 'swatch ' + p + (this.settings.palette === p ? ' on' : ''), title: PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-label': PALETTE_NAMES[getLang() as 'en' | 'fr' | 'es']?.[p] ?? p, 'aria-pressed': String(this.settings.palette === p), onclick: () => { this.settings.palette = p; this.save(); this.applyMode(); void this.settingsScreen(); } }, this.settings.palette === p ? '✓' : '')))),
+      menu('piano', say('Piano', 'Piano', 'Piano'), kindName, h('label', {}, t('set.input')), h('div', { class: 'row' }, ...(['midi', 'mic', 'keyboard'] as const).map((k) => h('button', { class: 'pill' + (this.settings.input === k ? ' on' : ''), onclick: () => { this.settings.input = k; this.save(); void this.inputs.setKind(k, this.settings.midiDeviceId); void this.settingsScreen(); } }, t('in.' + k)))), this.settings.input === 'midi' ? h('div', {}, h('label', {}, t('set.midi')), devSel) : null, this.settings.input === 'mic' ? h('div', {}, h('label', {}, 'Micro / entrée audio'), micSel, h('label', {}, t('set.mic')), h('input', { type: 'range', min: 0.002, max: 0.08, step: 0.002, value: this.settings.micSensitivity, oninput: (e: Event) => { const v = +(e.target as HTMLInputElement).value; this.settings.micSensitivity = v; this.inputs.micSensitivity = v; this.save(); void this.inputs.setKind('mic'); } })) : null, test),
+      menu('sound', say('Sound', 'Son', 'Sonido'), say('Instrument, metronome, voice', 'Instrument, métronome, voix', 'Instrumento, metrónomo, voz'), h('label', {}, t('set.instrument')), this.instrumentPills(insts, () => void this.settingsScreen()), toggleCard('metronome', t('set.beat'), this.settings.metronome, (on) => { this.settings.metronome = on; this.save(); }, { on: ONOFF[getLang() as 'en' | 'fr' | 'es'].on, off: ONOFF[getLang() as 'en' | 'fr' | 'es'].off }), h('div', { class: 'metro-sounds' }, this.metroPills()), h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.voice, onchange: (e: Event) => { this.settings.voice = (e.target as HTMLInputElement).checked; setVoiceEnabled(this.settings.voice); this.save(); } }), t('set.voice'))),
+      menu('lang', say('Language', 'Langue', 'Idioma'), { en: 'English', fr: 'Français', es: 'Español' }[getLang() as 'en' | 'fr' | 'es'], h('div', { class: 'row' }, ...(['en', 'fr', 'es'] as Lang[]).map((l) => h('button', { class: 'pill' + (getLang() === l ? ' on' : ''), onclick: () => { this.profile = { ...this.profile, lang: l }; setLang(l); this.save(); this.settingsScreen(); } }, { en: 'English', fr: 'Français', es: 'Español' }[l])))),
+      // only useful once the player has scores of their own
+      this.imports.length || loadProgress().at >= LAST - PER_WORLD ? menu('piece', say('Practising a piece', 'Travail d’un morceau', 'Practicar una pieza'), say('Hands, slow motion', 'Mains, ralenti', 'Manos, cámara lenta'), toggleCard('hands', t('prac.showhands'), this.settings.showHands, (on) => { this.settings.showHands = on; this.save(); }, { on: ONOFF[getLang() as 'en' | 'fr' | 'es'].on, off: ONOFF[getLang() as 'en' | 'fr' | 'es'].off }), h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: this.settings.slowRetry, onchange: (e: Event) => { this.settings.slowRetry = (e.target as HTMLInputElement).checked; this.save(); } }), t('prac.slowset')), h('div', { class: 'row' }, h('small', {}, t('prac.slowafter')), ...[3, 4, 5, 6].map((n) => h('button', { class: 'pill small' + (this.settings.slowAfter === n ? ' on' : ''), onclick: () => { this.settings.slowAfter = n; this.save(); void this.settingsScreen(); } }, String(n)))), h('div', { class: 'row' }, h('small', {}, t('prac.slowtempo')), ...[40, 50, 60, 70].map((n) => h('button', { class: 'pill small' + (Math.round(this.settings.slowPct * 100) === n ? ' on' : ''), onclick: () => { this.settings.slowPct = n / 100; this.save(); void this.settingsScreen(); } }, String(n)))), h('p', { class: 'dim' }, t('set.pedalhint'))) : null,
+      menu('about', say('About', 'À propos', 'Acerca de'), say('Credits, start again', 'Crédits, tout recommencer', 'Créditos, empezar de nuevo'), h('details', { class: 'credits' }, h('summary', {}, t('set.licnote')), h('ul', {}, ...insts.map((i) => h('li', {}, i.credit, ' — ', h('a', { href: i.url, target: '_blank', rel: 'noreferrer' }, 'source'))))), h('button', { class: 'danger', onclick: () => { if (confirm(t('set.confirm'))) { this.profile = newProfile(); this.settings = { ...this.settings, onboarded: false }; this.imports = []; saveImports([]); resetJourney(); resetDifficulty(); resetWorlds(); this.save(); this.onboarding(); } } }, t('set.reset'))));
     this.shell('settings', body);
     const off = this.inputs.on((m) => { test.textContent = `♪ ${noteName(m % 12, 0)}${Math.floor(m / 12) - 1}`; });
     this.cleanup.push(off);

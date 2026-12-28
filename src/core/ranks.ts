@@ -45,6 +45,8 @@ export interface Profile {
   activities?: Record<string, { attempts: number; correct: number; xp: number; level: number; lastDay: string }>;
   /** chosen avatar id (see ui/avatars.ts); empty until picked at the welcome screen */
   avatar?: string;
+  /** age band picked at the welcome screen: '0-12', '13-15', '16-17' or '18+'. Kept on the device only. */
+  age?: string;
 }
 
 export function newProfile(): Profile {
@@ -130,6 +132,13 @@ export function xpForMastery(difficulty: number, accuracy: number): number {
 }
 
 export function xpForWarmup(clean: boolean): number { return clean ? 15 : 8; }
+
+/** The streak to show: it is lost once a whole day went by without playing. */
+export function liveStreak(p: Profile, today: string): number {
+  const y = new Date(today + 'T00:00:00Z');
+  y.setUTCDate(y.getUTCDate() - 1);
+  return p.lastDay === today || p.lastDay === y.toISOString().slice(0, 10) ? p.streak : 0;
+}
 
 export function touchStreak(p: Profile, today: string): Profile {
   if (p.lastDay === today) return p;

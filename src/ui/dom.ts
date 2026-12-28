@@ -5,7 +5,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<s
     if (v == null || v === false) continue;
     if (k === 'class') el.className = String(v);
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
-    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'style' && typeof v === 'object') for (const [p, x] of Object.entries(v)) { if (p.startsWith('--')) el.style.setProperty(p, String(x)); else Object.assign(el.style, { [p]: x }); }
     else if (k === 'html') el.innerHTML = String(v);
     else if (v === true) el.setAttribute(k, '');
     else el.setAttribute(k, String(v));

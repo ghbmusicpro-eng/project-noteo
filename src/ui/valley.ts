@@ -24,8 +24,8 @@ const GAP = 93, FIRST = 122, BRIDGE = 84;
 const walked = (i: number) => FIRST + GAP * i + (i > 3 ? 62 : 0);
 
 const tree = (c: string[], look: Look) => `<ellipse cx="10" cy="1" rx="27" ry="5.5" fill="${look.dark}" opacity=".2"/><path d="M-9 0V-46" stroke="${look.trunk}" stroke-width="7" stroke-linecap="round"/><ellipse cx="5" cy="-55" rx="32" ry="24.5" transform="rotate(-20 5 -55)" fill="${c[0]}"/><ellipse cx="3" cy="-60" rx="31" ry="23" transform="rotate(-20 3 -60)" fill="${c[1]}"/>${look.snow ? '<path d="M-26 -56C-21 -84 16 -92 31 -75C20 -77 14 -68 4 -71C-7 -74 -14 -60 -26 -56z" fill="#fff"/>' : `<ellipse cx="-7" cy="-69" rx="13" ry="6.5" transform="rotate(-28 -7 -69)" fill="${c[2]}" opacity=".85"/>`}`;
-/** A plant on its own, its foot at 36, 88 of an 80 x 96 picture: the wind moves each of them (see worldmap.ts). */
-const picture = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -88 80 96">${body}</svg>`)}")`;
+/** A plant on its own, its foot at 36, 88 of an 80 x 96 picture: the wind moves each of them (see breeze.ts). */
+const picture = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -88 80 96" width="240" height="288">${body}</svg>`)}`;
 const cloud = (x: number, y: number, s: number, o: number) => `<g transform="translate(${x} ${y}) scale(${s})" opacity="${o}"><path d="M-46 8c-13 0-15-18-1-20c0-15 21-20 28-8c6-15 32-13 34 4c14-6 26 4 22 14c10 1 9 10 0 10z" fill="#fff"/></g>`;
 /** A house whose roof is one octave of piano keys. */
 function house(x: number, y: number, s: number, wall: string, door: string, look: Look): string {

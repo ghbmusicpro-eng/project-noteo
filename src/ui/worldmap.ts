@@ -6,7 +6,8 @@ import { levelKind, levelTitle, worldTitle } from './pages';
 import { noto } from './play';
 import { say } from './stave';
 import { PLACES, type Look } from './looks';
-import { HEIGHT, draw, mix, pictures, valley, type Land } from './valley';
+import { breeze, plants, type Breeze } from './breeze';
+import { HEIGHT, draw, mix, valley, type Land } from './valley';
 
 /** The part of the sky that the drawing keeps above the page. */
 const TOP = 58, ROAD = 390, WIDEST = 1050;
@@ -24,9 +25,6 @@ function noteSvg(n: number, state: State, flag: boolean): string {
 const NOTES = ['<ellipse cx="7" cy="25" rx="6.5" ry="5" transform="rotate(-18 7 25)"/><path d="M11 24V3h2.300c.6 6 8 6.5 5.6 14c-1-4-3-5.5-5.6-5.800V24z"/>', '<ellipse cx="6" cy="25" rx="5.5" ry="4.3" transform="rotate(-18 6 25)"/><ellipse cx="21" cy="22" rx="5.5" ry="4.3" transform="rotate(-18 21 22)"/><path d="M9 25V6l17-4v20h-2.300V9L11.3 12v13z"/>', '<ellipse cx="7" cy="25" rx="6.5" ry="5" transform="rotate(-18 7 25)"/><path d="M11 24V3h2.500v21z"/>'];
 const RISE = 7.2;
 const smoke = (x: number, y: number, k: number, from: number, puffs: number, look: Look) => Array.from({ length: puffs }, (_, i) => `<b class="vw-puff${look.air === 'fish' ? ' wet' : ''}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;--k:${k};--s:${[1, -.6, .4, -1, .8, -.3][i]};color:${(look.notes ?? ['#4C5BD4', '#7567DB'])[i % 2]};animation-delay:${(-RISE * (i + from) / puffs).toFixed(2)}s"><svg viewBox="0 0 28 32" width="20" height="23" fill="currentColor">${NOTES[(i + (from ? 1 : 0)) % NOTES.length]}</svg></b>`).join('');
-/** Leaves, snow, bubbles or fireflies, all over the place. */
-const COUNT = { leaf: 20, snow: 44, bubble: 24, firefly: 26 };
-const floating = (kind: keyof typeof COUNT, extra: number, height: number) => Array.from({ length: Math.round(COUNT[kind] * (390 + 2 * extra) / 390) }, () => { const r = Math.random, time = { leaf: 9, snow: 11, bubble: 8, firefly: 5 }[kind] * (.8 + r() * .5); return `<u class="vw-bit ${kind}" style="left:${Math.round(r() * (390 + 2 * extra) - extra)}px;top:${Math.round(70 + r() * (height - 160))}px;--k:${(.6 + r() * .7).toFixed(2)};--c:${['#DE6E2B', '#F2B52B', '#B4481F'][Math.floor(r() * 3)]};animation-duration:${time.toFixed(1)}s;animation-delay:${(-r() * time).toFixed(1)}s"></u>`; }).join('');
 /** Birds (or fish, or shooting stars) cross the place, fade away far off, then others come: another height, another side, not the same number. */
 const FLOCK = [[0, 10, 1], [32, 0, .82], [38, 24, .74], [66, 10, .64], [-28, 2, .7]], FISH = ['#FFC22E', '#FF8A6B', '#D9CBFF', '#FFE9A8', '#FF9CC2'];
 const SHAPES = {
@@ -66,8 +64,8 @@ function clouds(look: Look, id: string, width: number, turn: number): string {
 }
 
 /** Loose clouds before and after the passage. They follow the finger: the further one scrolls, the more they open (--p goes from 1 to -1, see `follow`). */
-const loose = (look: Look, width: number, turn: number, after: boolean) => (look.air === 'fish' ? '' : Array.from({ length: Math.round(width / (after ? 105 : 62)) }, (_, i) => {
-  const r = (n: number) => draw(i, turn + 3, n + (after ? 50 : 0)), step = after ? 105 : 62, k = .6 + r(1) * .8, x = (i + r(2)) * step, y = after ? 20 + r(3) * 120 : 40 + r(3) * 190, solid = after ? .9 - y / 200 : .25 + y / 330;
+const loose = (look: Look, width: number, turn: number, after: boolean) => (look.air === 'fish' ? '' : Array.from({ length: Math.round(width / (after ? 120 : 92)) }, (_, i) => {
+  const r = (n: number) => draw(i, turn + 3, n + (after ? 50 : 0)), step = after ? 120 : 92, k = .8 + r(1) * .8, x = (i + r(2)) * step, y = after ? 20 + r(3) * 120 : 40 + r(3) * 190, solid = after ? .9 - y / 200 : .25 + y / 330;
   return `<div class="vw-loose" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;opacity:${solid.toFixed(2)};--x:${((x - width / 2) * -.5).toFixed(0)}px;--y:${((after ? 90 : 70) * (.5 + r(4))).toFixed(0)}px"><svg viewBox="-50 -34 86 44" width="${(120 * k).toFixed(0)}" height="${(61 * k).toFixed(0)}"><path d="M-36 8c-13 0-15-18-1-20c0-15 21-20 28-8c6-15 32-13 34 4c14-6 14 16 0 24z" fill="${mix(look.sky[0], look.mist ?? '#ffffff', .8)}"/></svg></div>`;
 }).join(''));
 
@@ -76,7 +74,7 @@ export function worldsPage(o: MapOptions): HTMLElement {
   const at = loadProgress().at, worlds = at >= LAST ? WORLDS.length + 1 : WORLDS.length, mine = Math.min(worlds - 1, Math.floor(at / PER_WORLD)), round = Math.floor((at - LAST) / PER_WORLD);
   const endless = (w: number) => w === WORLDS.length, firstOf = (w: number) => (endless(w) ? LAST + round * PER_WORLD : w * PER_WORLD), lookOf = (w: number) => PLACES[(endless(w) ? round : w) % PLACES.length], name = (w: number) => (endless(w) ? '∞' : `${say('World', 'Monde', 'Mundo')} ${w + 1}`);
   const page = h('div', { class: 'vw' }), card = h('div', { class: 'vw-card' }), notes = new Map<number, HTMLElement>();
-  const boxes: HTMLElement[] = [];
+  const boxes: HTMLElement[] = [], winds = new Map<number, Breeze>(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   let picked = at, extra = 0, home = 0;
 
   /** The card at the foot of the page: the level that was tapped, or the next one. */
@@ -89,20 +87,19 @@ export function worldsPage(o: MapOptions): HTMLElement {
 
   /** The landscape of a world is worked out once, ahead of time when the page has nothing else to do. */
   const lands = new Map<number, Land>(), landOf = (w: number): Land => { const known = lands.get(w); if (known) return known; const land = valley(`w${w}`, lookOf(w), { levels: PER_WORLD, extra, bass: w === BASS_WORLD, turn: w }); lands.set(w, land); return land; };
-  const ahead = () => { const w = [...Array(worlds).keys()].sort((a, b) => Math.abs(a - mine) - Math.abs(b - mine)).find((x) => !lands.has(x)); if (w === undefined || !page.isConnected) return; landOf(w); setTimeout(ahead, 120); };
+  const ahead = () => { const w = [...Array(worlds).keys()].sort((a, b) => Math.abs(a - mine) - Math.abs(b - mine)).find((x) => !lands.has(x)); if (w === undefined || !page.isConnected) return; landOf(w); plants(lookOf(w)); setTimeout(ahead, 120); };
   /** The passages follow the finger: what they show depends only on where the page is, so one can stop half way or go back. */
   const outs: HTMLElement[][] = [], ins: HTMLElement[] = [];
   const follow = () => boxes.forEach((b, w) => { if (!b.firstChild && !boxes[w + 1]?.firstChild) return; const p = Math.max(-1, Math.min(1, (b.getBoundingClientRect().bottom - innerHeight * .48) / (innerHeight * .75))).toFixed(3); if (b.firstChild) outs[w]?.forEach((e) => e.style.setProperty('--p', p)); if (boxes[w + 1]?.firstChild) ins[w + 1]?.style.setProperty('--p', p); });
   /** Draws one world in its place. Only the worlds near the screen are drawn. */
   const build = (w: number, box: HTMLElement) => {
     const look = lookOf(w), first = firstOf(w), map = landOf(w), width = ROAD + 2 * extra;
-    const sky = h('div', { class: 'vw-sky', style: { left: `${-extra}px` } }), live = h('div', { class: `vw-live ${look.sway ?? ''}`, 'aria-hidden': 'true', style: { '--leaf': map.leaf, '--bloom': map.bloom } }), field = h('div', { class: 'vw-in' }, sky, live);
-    sky.innerHTML = `<svg viewBox="${-extra} 0 ${width} ${map.height}" width="${width}" height="${map.height}" aria-hidden="true">${map.svg}</svg>`;
-    // the same gust for all, a little later for the plants further along the wind
+    const sky = h('div', { class: 'vw-sky', style: { left: `${-extra}px` } }), live = h('div', { class: 'vw-live', 'aria-hidden': 'true' }), next = w + 1 < worlds ? lookOf(w + 1) : null;
     // towards the end of the world, the plants of the next one take over little by little
-    const next = w + 1 < worlds ? lookOf(w + 1) : null, blend = HEIGHT - 640;
-    if (next) { const p = pictures(next); live.style.setProperty('--leaf2', p.leaf); live.style.setProperty('--bloom2', p.bloom); }
-    live.innerHTML = map.trees.map((t, i) => `<i class="vw-tree${t.bloom ? ' b' : ''}${next && draw(i, w, 9) < (t.y - blend) / 520 ? ' next' : ''}" style="left:${(t.x - 36 * t.k).toFixed(1)}px;top:${(t.y - 88 * t.k).toFixed(1)}px;width:${(80 * t.k).toFixed(1)}px;height:${(96 * t.k).toFixed(1)}px;animation-delay:${(t.x / 260 - 6 - (i * 37 % 10) / 14).toFixed(2)}s"></i>`).join('') + map.chimneys.map((c, i) => smoke(c.x, c.y, c.k, i ? .5 : 0, i ? 6 : 4, look)).join('') + (look.bits ? floating(look.bits, extra, map.height) : '');
+    const wind = breeze(map, look, next, HEIGHT - 640, extra, w), field = h('div', { class: 'vw-in' }, sky, wind.el, live);
+    winds.set(w, wind); if (calm) setTimeout(() => wind.paint(0, 0, HEIGHT), 250);
+    sky.innerHTML = `<svg viewBox="${-extra} 0 ${width} ${map.height}" width="${width}" height="${map.height}" aria-hidden="true">${map.svg}</svg>`;
+    live.innerHTML = map.chimneys.map((c, i) => smoke(c.x, c.y, c.k, i ? .5 : 0, i ? 6 : 4, look)).join('');
     map.spots.forEach((p, i) => {
       const n = first + i, l = levelAt(n), state: State = n < at ? 'done' : n === at ? 'current' : 'locked';
       const b = h('button', { class: `vw-note ${state}${n === picked && n !== at ? ' on' : ''}`, style: { left: `${p.x}px`, top: `${p.y}px` }, 'aria-label': `${name(w)}, ${say('level', 'niveau', 'nivel')} ${i + 1}, ${levelTitle(l)}, ${state === 'done' ? say('passed', 'réussi', 'superado') : state === 'current' ? say('to play', 'à jouer', 'por jugar') : say('closed', 'fermé', 'cerrado')}`, onclick: (e: Event) => { e.stopPropagation(); pick(n); } });
@@ -119,18 +116,21 @@ export function worldsPage(o: MapOptions): HTMLElement {
     follow();
   };
   boxes.push(...Array.from({ length: worlds }, (_, w) => h('section', { class: 'vw-world', 'aria-label': `${name(w)}, ${worldTitle(w)}`, style: { height: `${HEIGHT - TOP}px`, background: lookOf(w).hills[3] }, onclick: () => pick(at) })));
-  const mount = (w: number, on: boolean) => { const box = boxes[w]; if (on === !!box.firstChild) return; if (on) build(w, box); else { for (let i = 0; i < PER_WORLD; i++) notes.delete(firstOf(w) + i); box.replaceChildren(); } };
+  const mount = (w: number, on: boolean) => { const box = boxes[w]; if (on === !!box.firstChild) return; if (on) build(w, box); else { for (let i = 0; i < PER_WORLD; i++) notes.delete(firstOf(w) + i); winds.delete(w); box.replaceChildren(); } };
   const measure = () => { const need = Math.max(12, Math.ceil((Math.min(WIDEST, innerWidth) - ROAD) / 2)); if (need <= extra) return; extra = need; lands.clear(); boxes.forEach((b, w) => { if (b.firstChild) { b.replaceChildren(); mount(w, true); } }); };
 
   // back to Noto, when the next level is off the screen
-  const back = h('button', { class: 'vw-home', hidden: true, 'aria-label': say('Back to my level', 'Revenir à mon niveau', 'Volver a mi nivel'), onclick: () => { pick(at); scrollTo({ top: place(), behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); } }, h('img', { src: './noteo/noto-g.svg', alt: '', width: 34, height: 34 }));
+  const back = h('button', { class: 'vw-home', hidden: true, 'aria-label': say('Back to my level', 'Revenir à mon niveau', 'Volver a mi nivel'), onclick: () => { pick(at); scrollTo({ top: place(), behavior: calm ? 'auto' : 'smooth' }); } }, h('img', { src: './noteo/noto-g.svg', alt: '', width: 34, height: 34 }));
   const place = () => Math.max(0, boxes[mine].getBoundingClientRect().top + scrollY + home - innerHeight * .58);
   const look = () => { const y = boxes[mine].getBoundingClientRect().top + home; back.hidden = y > 40 && y < innerHeight - 120; back.classList.toggle('up', y <= 40); follow(); };
   const near = new IntersectionObserver((list) => list.forEach((e) => mount(boxes.indexOf(e.target as HTMLElement), e.isIntersecting)), { rootMargin: '900px 0px' }), seen = new IntersectionObserver((list) => list.forEach((e) => e.target.classList.toggle('rest', !e.isIntersecting)));
   const alive = (then: () => void) => () => { if (page.isConnected) return then(); removeEventListener('scroll', onScroll); removeEventListener('resize', onResize); near.disconnect(); seen.disconnect(); };
   const onScroll = alive(look), onResize = alive(() => { measure(); look(); });
+  // the wind: about 30 pictures a second, only for what is on the screen (and a little around it, for the scroll)
+  let blown = 0;
+  const blow = (now: number) => { if (!page.isConnected) return; requestAnimationFrame(blow); if (now - blown < 30) return; blown = now; winds.forEach((b, w) => { const r = boxes[w].getBoundingClientRect(); if (r.bottom > -200 && r.top < innerHeight + 200) b.paint(now / 1000, TOP - r.top - 260, TOP - r.top + innerHeight + 260); }); };
   page.append(...boxes, h('div', { class: 'vw-dock' }, back, card));
   measure(); mount(mine, true); pick(at);
-  requestAnimationFrame(() => { if (!page.isConnected) return; scrollTo(0, place()); boxes.forEach((b) => { near.observe(b); seen.observe(b); }); addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onResize); look(); setTimeout(ahead, 600); });
+  requestAnimationFrame(() => { if (!page.isConnected) return; scrollTo(0, place()); boxes.forEach((b) => { near.observe(b); seen.observe(b); }); addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onResize); look(); setTimeout(ahead, 600); if (!calm) requestAnimationFrame(blow); });
   return page;
 }

@@ -1,0 +1,25 @@
+/* "Piano Tiles" screen: notes slide on a staff towards the orange line (see tiles.ts) */
+.tl{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:#fff;color:var(--ink);user-select:none;-webkit-user-select:none}
+.tl button{font-family:inherit;cursor:pointer}
+.tl-top{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;max-width:760px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;box-sizing:border-box;min-height:56px}
+.tl-top button{background:none;border:0;box-shadow:none;min-height:40px;padding:4px;display:flex;align-items:center;gap:6px;color:var(--dim);font-weight:800;font-size:15px;border-radius:12px}
+.tl-top .tl-tempo{min-height:0;gap:5px;padding:4px 10px;border-radius:99px;background:#EEF0FF;color:var(--indigo);font-size:13px;font-weight:900}
+.tl-top .tl-tempo.slow{background:var(--right-bg);color:var(--right)}
+.tl-top .tl-pause img{width:27px;height:27px}
+.tl-hearts{display:inline-flex;gap:2px;font-size:15px;color:#E6E2F2}.tl-hearts .on{color:var(--wrong)}
+.tl-time{min-width:44px;text-align:right;font-size:21px;font-weight:900;font-variant-numeric:tabular-nums}
+.tl-mid{position:relative;flex:1;min-height:0;overflow:hidden;border-top:2px solid var(--line);background:linear-gradient(160deg,#ECEBFB 0%,#FDF3E7 100%)}
+.tl-mid canvas{position:absolute;inset:0;width:100%;height:100%}
+.tl-label{position:absolute;top:10px;left:12px;background:rgba(255,255,255,.85);border:2px solid var(--line);border-radius:99px;padding:4px 12px;font-weight:900;font-size:13px;color:var(--dim)}
+.tl-score{position:absolute;top:8px;right:28px;font-size:22px;font-weight:900;color:var(--indigo);font-variant-numeric:tabular-nums}
+.tl-over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 20px;background:rgba(251,250,255,.92);text-align:center}
+.tl-over[hidden]{display:none}
+.tl-over img.noto{width:96px}
+.tl-over h2{margin:0;font-size:28px;font-weight:900}
+.tl-over p{margin:0;max-width:32ch;font-size:15px;color:var(--dim)}
+.tl-over p b{color:var(--orange-depth)}
+.tl-over button{min-width:200px;min-height:52px;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--orange);color:var(--on-orange);border:0;border-radius:16px;box-shadow:0 5px 0 var(--orange-depth);font-size:16px;font-weight:900}
+.tl-over button.plain{min-height:44px;background:none;box-shadow:none;color:var(--dim)}
+.tl-keys{flex-shrink:0;background:#fff;border-top:2px solid var(--line);padding:6px 10px calc(10px + env(safe-area-inset-bottom))}
+.tl-keys>div{width:100%;max-width:760px;margin:0 auto}
+.tl-keys .key span,.tl-keys .klabel{display:none}

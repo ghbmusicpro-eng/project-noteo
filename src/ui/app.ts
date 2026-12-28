@@ -32,6 +32,8 @@ import { renderStaff, resultsMap, perRowFor, rowCountOf, type Layout } from './s
 import { EngravedScore } from './engraved';
 import { tempoFader } from './tempo-fader';
 import { levelsScreen } from './levels';
+import { tilesGame } from './tiles';
+import { cMajorLabel } from './pianotiles';
 import { gamesScreen } from './games';
 import { addDailyXp, importSheet } from './home';
 import { chordRunner } from './chordrun';
@@ -61,6 +63,9 @@ const loadImports = (): Piece[] => {
   } catch { return []; }
 };
 const saveImports = (p: Piece[]) => { try { localStorage.setItem(IMPORTS_KEY, JSON.stringify(p.map((x) => ({ ...x, musicXml: undefined })))); } catch { /* quota */ } };
+
+/** Exercises already shown in the "Piano Tiles" screen; the others keep their own for now. */
+const TILES_EXERCISES = new Set(['I1']);
 
 export class App {
   profile: Profile = loadProfile();
@@ -227,6 +232,7 @@ export class App {
     this.lastStepAt = now;
     if (s.kind === 'lesson') this.shell('levels', startLevel(s.lesson, (x) => this.award(x), () => this.learn(), false));
     else if (s.kind === 'keys') this.keysStep(s.id, s.count);
+    else if (s.kind === 'exercise' && TILES_EXERCISES.has(s.ex.id)) this.tilesStep(s.id, s.ex);
     else if (s.kind === 'exercise') this.exerciseStep(s.id, s.ex);
     else if (s.kind === 'falling') this.fallingStep(s.id, s.ex);
     else if (s.kind === 'warm') this.warmup(s.id === 'warm:0' ? this.starter() : this.imports[0] ?? this.starter(), () => { markPassed(s.id); this.learn(); }, 'levels');
@@ -296,6 +302,17 @@ export class App {
   }
 
   /** A piano exercise: notes (or chords) played one after the other, with a limit of wrong notes. */
+  /** Exercise in the "Piano Tiles" screen: its notes slide on the staff towards the orange line. */
+  private tilesStep(id: string, ex: Exercise) {
+    this.view = () => this.tilesStep(id, ex);
+    const game = tilesGame({
+      steps: ex.notes, label: cMajorLabel(), inputs: this.inputs, onBack: () => this.learn(), onNext: () => this.learn(),
+      onEnd: (won) => { if (won) { markPassed(id); this.award(15); } reportResult(won); },
+    });
+    this.shell('levels', game.el);
+    this.cleanup.push(game.stop);
+  }
+
   private exerciseStep(id: string, ex: Exercise) {
     this.view = () => this.exerciseStep(id, ex);
     const L = tierText();

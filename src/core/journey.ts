@@ -58,8 +58,8 @@ export function buildPianoPath(o: { tier: Tier; lessons: boolean[]; warmups: num
   }
   const again = warm(1, passed.has('warm:1'));
   const extras: Step[] = o.tier === 'pro'
-    ? [game(0), game(1), game(2), game(3), game(4), again]
-    : [lesson(0), game(0), lesson(1), game(1), lesson(2), game(2), lesson(3), again, game(3), lesson(4), game(4), lesson(5), lesson(6), lesson(7)];
+    ? [game(0), game(2), game(3), game(4), game(5), game(1), again]
+    : [lesson(0), game(0), lesson(1), game(2), lesson(2), game(3), lesson(3), again, game(4), lesson(4), game(5), lesson(5), game(1), lesson(6), lesson(7)];
   EXERCISES.filter((e) => GROUPS[o.tier].includes(e.group)).forEach((ex, i) => {
     steps.push({ id: `ex:${ex.id}`, kind: 'exercise', ex, done: passed.has(`ex:${ex.id}`) });
     // every third exercise, add its "falling notes" version as the next step
